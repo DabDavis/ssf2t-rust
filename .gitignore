@@ -1,0 +1,8 @@
+build
+target/
+.cargo/
+*.bin
+*.zip
+*.key
+*.png
+*.eeprom

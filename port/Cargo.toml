@@ -1,0 +1,10 @@
+[package]
+name = "ssf2t-port"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Super Turbo's game code, rewritten function by function"
+
+[dependencies]
+m68k = { workspace = true }
+ssf2t = { workspace = true }

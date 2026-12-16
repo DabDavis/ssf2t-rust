@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["port", "play"]
+# Checks do not need the window's libraries.
+default-members = ["port"]
+
+[workspace.dependencies]
+m68k = { git = "https://github.com/DabDavis/sft2-decomp" }
+ssf2t = { git = "https://github.com/DabDavis/sft2-decomp" }
+
+[profile.release]
+debug = 1

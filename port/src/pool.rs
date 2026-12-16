@@ -23,7 +23,7 @@ entries! {
 const FREE: u32 = G + 0x1580;
 const FREE_COUNT: u32 = G + 0x154c;
 
-fn object_new(c: &mut Ctx) -> Option<u32> {
+pub fn object_new(c: &mut Ctx) -> Option<u32> {
     let n = c.rb(FREE_COUNT);
     if n == 0 { return None }
     let at = c.rw(FREE);

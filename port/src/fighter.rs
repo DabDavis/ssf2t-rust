@@ -73,7 +73,7 @@ entries! {
 }
 
 /// The other fighter.
-fn other(c: &mut Ctx, f: u32) -> u32 {
+pub fn other(c: &mut Ctx, f: u32) -> u32 {
     near(c.rw(f + OTHER))
 }
 
@@ -90,7 +90,7 @@ fn table_number(c: &mut Ctx, f: u32) -> u8 {
 
 /// Starts animation `n` (an offset into the character's table), variant `i`. `table` has the
 /// addresses of small functions that stand before the characters' tables.
-fn fighter_anim(c: &mut Ctx, f: u32, table: u32, n: u16, i: u8) {
+pub fn fighter_anim(c: &mut Ctx, f: u32, table: u32, n: u16, i: u8) {
     let human = c.rb(f + HUMAN) != 0;
     let mut who = table_number(c, f);
     if c.rb(f + OLD) != 0 {
@@ -99,7 +99,7 @@ fn fighter_anim(c: &mut Ctx, f: u32, table: u32, n: u16, i: u8) {
         who = who.wrapping_add(0x11);
     }
     let function = c.rl(off(table, (who as i8 as u16) << 2));
-    let list = function + if table == 0x10_0088 { 0x2a } else { 4 };
+    let list = function + match table { 0x10_0000 => 0x34, 0x10_0088 => 0x2a, _ => 4 };
     let at = c.code_w(off(list, n));
     let a = nth(c, off(list, at), i);
     anim_set(c, f, a);
@@ -112,7 +112,7 @@ fn newly(c: &mut Ctx, now: u32, last: u32) -> u16 {
 }
 
 /// Notes which punch or kick was just pressed: 186 0 punch, 2 kick; 187 its strength 0, 2, 4. The weakest counts.
-fn button_pressed(c: &mut Ctx, f: u32) -> bool {
+pub fn button_pressed(c: &mut Ctx, f: u32) -> bool {
     let v = c.rw(f + INPUT) & !c.rw(f + INPUT_LAST) & 0x770;
     if v == 0 { return false }
     let kick = v & 0x70 == 0;
@@ -136,7 +136,7 @@ fn cpu_chances(c: &mut Ctx, f: u32) {
     }
 }
 
-fn cpu_level(c: &mut Ctx, f: u32) {
+pub fn cpu_level(c: &mut Ctx, f: u32) {
     let v = c.rw(G + 0xc52);
     c.ww(f + LEVEL, v);
     if c.rb(G + 0x349) != 0 && (c.rb(G + 0xcbb) != 0) == (c.rb(f + PLAYER2) != 0) {
@@ -250,11 +250,11 @@ fn stand_timer(c: &mut Ctx, f: u32) {
     c.wb(f + 0x193, v);
 }
 
-fn move_flags_clear(c: &mut Ctx, f: u32) {
+pub fn move_flags_clear(c: &mut Ctx, f: u32) {
     for a in [0x18b, 0x29d, 0x4d, 0x62, 0x70, 0x56, 0x2a7, SUPER] { c.wb(f + a, 0) }
 }
 
-fn faces_right(c: &mut Ctx, f: u32) -> bool {
+pub fn faces_right(c: &mut Ctx, f: u32) -> bool {
     c.rb(f + FACE_RIGHT) == c.rb(f + FLIP)
 }
 
@@ -273,7 +273,7 @@ fn shot_near(c: &mut Ctx, f: u32) -> bool {
 }
 
 /// Does the stick say block, with an attack near? 0: no.
-fn blocks(c: &mut Ctx, f: u32) -> u32 {
+pub fn blocks(c: &mut Ctx, f: u32) -> u32 {
     if !shot_near(c, f) {
         let it = other(c, f);
         if c.rb(it + 0x18b) == 0 || c.rw(f + GAP) > 0xe0 { return 0 }

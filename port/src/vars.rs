@@ -57,6 +57,8 @@ pub const CAMERA_RIGHT: u32 = G + 0xc56;
 pub const CAMERA_BOTTOM: u32 = G + 0xc58;
 pub const CAMERA_TOP: u32 = G + 0xc5a;
 pub const FLOOR: u32 = G + 0xc5c;
+/// The round is over: bit 7 a draw by time, else a bit for each player who lost.
+pub const OVER: u32 = G + 0xdd2;
 /// Set while one fighter has hold of the other.
 pub const HOLD: u32 = G + 0xdde;
 /// The fighters in the order they were run in; while there is a hold, HOLD_ORDER.
@@ -77,7 +79,7 @@ pub const Y_MASK: u32 = G - 0x56d4;
 /// Where the last two boxes compared were: x and y of the first, of the second.
 pub const BOX_AT: u32 = G - 0x56fc;
 /// Places the original only uses within one call; rewrites have no need of them.
-pub const SCRATCH: [(u32, u32); 5] = [(G - 0x56e6, G - 0x56e2), (G - 0x759a, G - 0x7586), (G - 0x56e0, G - 0x56d4), (G - 0x56d2, G - 0x56ce), (G - 0x56c0, G - 0x56bc)];
+pub const SCRATCH: [(u32, u32); 6] = [(G - 0x75cc, G - 0x75c8), (G - 0x56e6, G - 0x56e2), (G - 0x759a, G - 0x7586), (G - 0x56e0, G - 0x56d4), (G - 0x56d2, G - 0x56ce), (G - 0x56c0, G - 0x56bc)];
 pub const SOUND_HEAD: u32 = G - 0x7586;
 pub const SOUND_TAIL: u32 = G - 0x7584;
 pub const SOUND_QUEUE: u32 = G - 0x7582;
@@ -156,6 +158,13 @@ pub mod obj {
     pub const INPUT: u32 = 0x392;
     pub const INPUT_LAST: u32 = 0x394;
     pub const CHARACTER: u32 = 0x391;
+    /// What it is doing (see moves.rs), and how far it is in that: two steps.
+    pub const DOING: u32 = 3;
+    pub const STEP: u32 = 4;
+    pub const STEP2: u32 = 5;
+    /// Where the stick points: 0 left, 1 right, 2 or 3 neither; and what the walk shown is for.
+    pub const WALK: u32 = 0x11;
+    pub const WALK_SHOWN: u32 = 0x57;
     /// Table number 10 is used in place of the character's.
     pub const OLD: u32 = 0x3bd;
     /// The other fighter (low word of its address).

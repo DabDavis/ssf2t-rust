@@ -12,7 +12,7 @@ entries! {
 }
 
 /// Puts a command of 12 bytes into the queue, unless the game is to be silent (attract mode).
-fn sound_queue(c: &mut Ctx, command: [u32; 3]) {
+pub fn sound_queue(c: &mut Ctx, command: [u32; 3]) {
     if c.rb(G + 0x2dd) == 0 && c.rb(G + 0x317) == 0 && c.rb(DEMO) != 0 { return }
     sound_put(c, command);
 }
@@ -24,7 +24,7 @@ fn sound_put(c: &mut Ctx, command: [u32; 3]) {
 
 /// A sound for object a6, heard from where it is on the screen. Its number has one for each
 /// player: the low word is player 1's. (The third word of the command is what the caller has in d3.)
-fn sound_at(c: &mut Ctx, n: u32) {
+pub fn sound_at(c: &mut Ctx, n: u32) {
     let o = c.a(6);
     let n = if c.rb(o + PLAYER2) != 0 { n.rotate_left(16) } else { n };
     let x = c.rw(o + X).wrapping_sub(c.rw(CAMERA2 + X));
@@ -42,7 +42,7 @@ fn sound_voice(c: &mut Ctx, n: u16) {
 }
 
 /// A message for the task that writes texts.
-fn message_put(c: &mut Ctx, a: u16, b: u16) {
+pub fn message_put(c: &mut Ctx, a: u16, b: u16) {
     let at = c.rw(G + 0x1e);
     c.ww(off(G + 0xaa, at), a);
     c.ww(off(G + 0xac, at), b);

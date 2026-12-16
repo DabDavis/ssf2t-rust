@@ -43,6 +43,7 @@ rewrites and originals can be mixed freely.
 | palette.rs | fades, map blocks |
 | pool.rs | the objects: where they come from, and calling the function of each |
 | fighter.rs | the fighters' turn in a frame, pushing apart, blocking, the computer's choices |
+| moves.rs | standing, walking, crouching, jumping, blocking, being hit, dizzy and knocked out |
 | camera.rs | the cameras, the leaning floors |
 | map.rs | pictures in the scroll layers |
 | sound.rs | commands for the sound CPU |
@@ -61,7 +62,7 @@ in "v" is a two-player run.
   nowhere) still give some differences, so these are printed but do not count as failures. `tools/fn.py -c` in sft2-decomp
   lists what is still not reached.
 
-Passed 2026-12-16: 170 rewrites, no difference in play; 28,624 pictures the same with the rewrites in place (seeds 4, 5v), and 437,964 writes to the sound
+Passed 2026-12-16: 208 rewrites, no difference in play; 28,624 pictures the same with the rewrites in place (seeds 4, 5v), and 437,964 writes to the sound
 chip in 150 s of each.
 
 `target/release/soak build/ssf2xjr1 SECONDS [SEED]` runs the game on the rewrites as `play` does, next to the original

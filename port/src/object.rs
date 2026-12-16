@@ -86,7 +86,7 @@ pub fn anim_set(c: &mut Ctx, o: u32, a: u32) {
 
 /// Counts the frame down. At its end the next one, 18 hex bytes on, or where the last one's
 /// pointer leads (bit 15 of the flags): its address.
-fn anim_step(c: &mut Ctx, o: u32) -> Option<u32> {
+pub fn anim_step(c: &mut Ctx, o: u32) -> Option<u32> {
     let t = c.rw(o + FRAME_TIME).wrapping_sub(1);
     c.ww(o + FRAME_TIME, t);
     if t != 0 { return None }
@@ -123,7 +123,7 @@ pub fn move_faster(c: &mut Ctx, o: u32) {
 }
 
 /// Puts an object that has fallen below the floor on it: true.
-fn land(c: &mut Ctx, o: u32) -> bool {
+pub fn land(c: &mut Ctx, o: u32) -> bool {
     let floor = c.rw(FLOOR);
     let below = (c.rw(o + Y) as i16) < floor as i16;
     if below { c.ww(o + Y, floor) }
@@ -131,7 +131,7 @@ fn land(c: &mut Ctx, o: u32) -> bool {
 }
 
 /// Slides on, slower each time, until the speed would turn around: then it is 0, and the result false.
-fn slide(c: &mut Ctx, o: u32) -> bool {
+pub fn slide(c: &mut Ctx, o: u32) -> bool {
     let v = c.rw(o + SPEED_X);
     let mut w = v.wrapping_sub(c.rw(o + BRAKE_X));
     if (v ^ w) & 0x8000 != 0 { w = 0 }
@@ -262,7 +262,7 @@ pub fn count_down(c: &mut Ctx, a: u32) {
     if v != 0 { c.wb(a, v - 1) }
 }
 
-fn fighter_timers(c: &mut Ctx, f: u32) {
+pub fn fighter_timers(c: &mut Ctx, f: u32) {
     let stuck = if c.rb(f + 0x38e) == 0 {
         let on = c.rb(G + 0x317) != 0 || c.rb(G + 0xd68) != 0;
         if on && c.rw(f + HEALTH_LAST) != c.rw(f + HEALTH) { c.wb(G + 0xdf2, 0) }

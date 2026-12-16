@@ -12,6 +12,7 @@ mod palette;
 mod camera;
 mod fighter;
 mod map;
+mod moves;
 mod pool;
 mod sound;
 mod sprite;
@@ -164,7 +165,7 @@ macro_rules! entries {
 use entries;
 
 pub fn all() -> impl Iterator<Item = &'static Entry> {
-    [hud::ENTRIES, input::ENTRIES, object::ENTRIES, palette::ENTRIES, sprite::ENTRIES, camera::ENTRIES, fighter::ENTRIES, map::ENTRIES, pool::ENTRIES, sound::ENTRIES].into_iter().flatten()
+    [hud::ENTRIES, input::ENTRIES, object::ENTRIES, palette::ENTRIES, sprite::ENTRIES, camera::ENTRIES, fighter::ENTRIES, map::ENTRIES, moves::ENTRIES, pool::ENTRIES, sound::ENTRIES].into_iter().flatten()
 }
 
 /// The rewrite of the function at `at`.

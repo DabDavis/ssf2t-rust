@@ -195,7 +195,7 @@ fn list_add(c: &mut Ctx, o: u32, ends: u32, counts: u32) {
 }
 
 /// Is `it` near enough for move `i` of fighter `me`, and facing them?
-fn in_reach(c: &mut Ctx, me: u32, it: u32, i: u8) -> bool {
+pub fn in_reach(c: &mut Ctx, me: u32, it: u32, i: u8) -> bool {
     let x = c.rw(me + X);
     let other = c.rw(it + X);
     let near = c.rw(me + WIDTH).wrapping_add(0x10);
@@ -337,7 +337,7 @@ pub fn gap_to(c: &mut Ctx, a: u32, b: u32) {
     c.ww(a + GAP, gap.max(0) as u16);
 }
 
-fn move_timers(c: &mut Ctx, f: u32) {
+pub fn move_timers(c: &mut Ctx, f: u32) {
     for i in 0..16 { count_down(c, f + 0x241 + i) }
 }
 
@@ -391,7 +391,9 @@ pub fn push_depth(c: &mut Ctx) -> Option<u16> {
     if c.rb(P2) == 0 { return None }
     let b2 = box_at(c, P2, 0xd, 8, 2)?;
     let x = sx(c.rb(b1));
-    let (hit, dx, _) = overlap(c, (P1, b1, x), (P2, b2));
+    let (hit, dx, dy) = overlap(c, (P1, b1, x), (P2, b2));
+    // So may this: projectiles that start a sound after it have nothing else in d3.
+    if let Some(dy) = dy { c.set_dw(3, dy) }
     hit.then_some(dx)
 }
 

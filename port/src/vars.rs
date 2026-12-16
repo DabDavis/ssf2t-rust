@@ -57,7 +57,7 @@ pub const CAMERA_RIGHT: u32 = G + 0xc56;
 pub const CAMERA_BOTTOM: u32 = G + 0xc58;
 pub const CAMERA_TOP: u32 = G + 0xc5a;
 pub const FLOOR: u32 = G + 0xc5c;
-/// The round is over: bit 7 a draw by time, else a bit for each player who lost.
+/// The round is over: bit 7 a draw by time, else a bit for each player who won.
 pub const OVER: u32 = G + 0xdd2;
 /// Set while one fighter has hold of the other.
 pub const HOLD: u32 = G + 0xdde;

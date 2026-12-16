@@ -68,8 +68,8 @@ entries! {
         c.set_dw(0, v as u16);
         c.set_dw(2, i.wrapping_add(1));
     };
-    0x0bf656 => push_apart_keep(JUNK & !A6) push_apart;
-    0x0bf662 => push_apart(JUNK) push_apart;
+    0x0bf656 => push_apart_keep(JUNK & !A6 & !D3) push_apart;
+    0x0bf662 => push_apart(JUNK & !D3) push_apart;
 }
 
 /// The other fighter.
@@ -294,7 +294,7 @@ pub fn blocks(c: &mut Ctx, f: u32) -> u32 {
 }
 
 /// Sixteen timers start again; those that are 0 from the start clear their counterparts.
-fn cpu_timers_set(c: &mut Ctx, f: u32) {
+pub fn cpu_timers_set(c: &mut Ctx, f: u32) {
     for i in 0..16 {
         let v = c.rb(f + 0x260 + i);
         c.wb(f + 0x170 + i, v);
@@ -303,7 +303,7 @@ fn cpu_timers_set(c: &mut Ctx, f: u32) {
 }
 
 /// Is the computer to react to the opponent: 0 no.
-fn cpu_reacts(c: &mut Ctx, f: u32) -> u8 {
+pub fn cpu_reacts(c: &mut Ctx, f: u32) -> u8 {
     if c.rb(f + 0x19b) != 0 || c.rb(f + 0x16f) != 0 { return 0 }
     let seen = c.rb(f + 0x199) != 0;
     if c.rb(f + 0x200) != 6 {
@@ -317,7 +317,7 @@ fn cpu_reacts(c: &mut Ctx, f: u32) -> u8 {
 }
 
 /// Is the computer to answer an attack: 0 no.
-fn cpu_attacks(c: &mut Ctx, f: u32) -> u8 {
+pub fn cpu_attacks(c: &mut Ctx, f: u32) -> u8 {
     if c.rb(f + 0x16f) != 0 || c.rb(f + 0x194) != 0 || c.rb(f + 0x161) != 0 { return 0 }
     let seen = c.rb(f + 0x278) != 0;
     if c.rb(f + 0x200) != 4 {
@@ -331,7 +331,7 @@ fn cpu_attacks(c: &mut Ctx, f: u32) -> u8 {
 }
 
 /// Tosses a coin: each character has 32 bits per level in `table`, one of which is picked.
-fn cpu_chance(c: &mut Ctx, f: u32, table: u32) -> bool {
+pub fn cpu_chance(c: &mut Ctx, f: u32, table: u32) -> bool {
     let who = c.rb(f + CHARACTER) as u32;
     let at = c.rw(table + 2 * who);
     let level = c.rw(f + LEVEL);
@@ -340,7 +340,7 @@ fn cpu_chance(c: &mut Ctx, f: u32, table: u32) -> bool {
 }
 
 /// The script the computer follows now (each kind of situation has one), where its position is kept, and the position.
-fn cpu_script(c: &mut Ctx, f: u32) -> (u32, u32, u16) {
+pub fn cpu_script(c: &mut Ctx, f: u32) -> (u32, u32, u16) {
     let i = 2 * c.rb(f + 0x200) as u32;
     let (script, at) = (c.code_w(0x7_e582 + i), c.code_w(0x7_e584 + i));
     let script = c.rl(off(f, script));
@@ -349,7 +349,7 @@ fn cpu_script(c: &mut Ctx, f: u32) -> (u32, u32, u16) {
 }
 
 /// Moves fighters out of each other. 160 tells each of them if they were pushed to the right.
-fn push_apart(c: &mut Ctx) {
+pub fn push_apart(c: &mut Ctx) {
     if c.rb(G + 0xcb3) == 0 && c.rb(G + 0x317) == 0 && c.rb(G + 0xc62) != 0 { return }
     c.ww(PUSHED, 0);
     if c.rb(P1) == 0 { return }
@@ -403,6 +403,9 @@ fn pushed(c: &mut Ctx, right: bool) {
 fn push_both(c: &mut Ctx, by: i16) {
     let (half, odd) = (by / 2, by % 2);
     let [v1, v2] = [P1, P2].map(|f| ((c.rl(f + MOVED_X) >> 8) as i16).unsigned_abs());
+    // For a sound command that may follow (`push_depth`).
+    let d3 = c.rl(P2 + MOVED_X) >> 8 & 0xffff_0000 | v2 as u32;
+    c.set_d(3, d3);
     add(c, P1, -half);
     add(c, P2, half);
     if v1 > v2 { add(c, P1, -odd) }

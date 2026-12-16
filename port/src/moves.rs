@@ -13,7 +13,7 @@ macro_rules! f {
 entries! {
     0x00434c => walk_set(D0) f!(walk_set);
     0x004372 => walk(D0 | D2 | A0) f!(walk);
-    0x0047d4 => throw_escape(D0 | D2 | A0) f!(throw_escape);
+    0x0047d4 => throw_escape(D0 | D1 | D2 | A0) f!(throw_escape);
     0x00503c => fighter_extra(D0 | A0 | A4) f!(fighter_extra);
     0x005078 => fighter_new(D0 | D1 | A0 | A4) f!(fighter_new);
     0x005196 => held(JUNK) f!(held);
@@ -32,6 +32,7 @@ entries! {
     0x078dc6 => attack(JUNK) f!(attack);
     0x078e9c => special(JUNK) f!(special);
     0x079432 => voice_hurt(D1) f!(voice_hurt);
+    0x079ae4 => over(JUNK) f!(over);
     0x07a290 => knocked_out(JUNK) f!(knocked_out);
     0x07a2ac => voice_out(D0 | A0) f!(voice_out);
     0x07a88e => fly(JUNK) f!(fly);
@@ -59,38 +60,38 @@ const TURN: u8 = 6;
 const BLOCK: u8 = 8;
 const ATTACK: u8 = 0xa;
 const HURT: u8 = 0xe;
-const LOST: u8 = 0x10;
-const WON: u8 = 0x12;
-const DRAW: u8 = 0x14;
+const WON: u8 = 0x10;
+const LOST: u8 = 0x12;
+const THROWN: u8 = 0x14;
 
-fn begin(c: &mut Ctx, f: u32, what: u8, step: u8) {
+pub fn begin(c: &mut Ctx, f: u32, what: u8, step: u8) {
     c.wb(f + DOING, what);
     c.wb(f + STEP, step);
     c.wb(f + STEP2, 0);
 }
-fn next(c: &mut Ctx, a: u32) {
+pub fn next(c: &mut Ctx, a: u32) {
     let v = c.rb(a).wrapping_add(2);
     c.wb(a, v);
 }
-fn anim(c: &mut Ctx, f: u32, n: u16, i: u8) {
+pub fn anim(c: &mut Ctx, f: u32, n: u16, i: u8) {
     fighter_anim(c, f, 0x10_0088, n, i);
 }
-fn anim_first(c: &mut Ctx, f: u32, n: u16) {
+pub fn anim_first(c: &mut Ctx, f: u32, n: u16) {
     fighter_anim(c, f, 0x10_0110, n, 0);
 }
 /// Walking forwards, backwards or on the spot: the variant is by stick and facing.
-fn walk_anim(c: &mut Ctx, f: u32, n: u16) {
+pub fn walk_anim(c: &mut Ctx, f: u32, n: u16) {
     let i = c.rb(f + WALK) ^ c.rb(f + FLIP);
     fighter_anim(c, f, 0x10_0000, n, i);
 }
 /// Another animation at the same place as the one shown.
-fn anim_same(c: &mut Ctx, f: u32, n: u16) {
+pub fn anim_same(c: &mut Ctx, f: u32, n: u16) {
     let (i, t) = (c.rb(f + FRAME_FLAGS + 1), c.rw(f + FRAME_TIME));
     c.set_dw(3, t);
     anim(c, f, n, i);
     c.ww(f + FRAME_TIME, t);
 }
-fn anim_over(c: &mut Ctx, f: u32) -> bool {
+pub fn anim_over(c: &mut Ctx, f: u32) -> bool {
     c.rw(f + FRAME_FLAGS) & 0x8000 != 0
 }
 fn human(c: &mut Ctx, f: u32) -> bool {
@@ -126,17 +127,17 @@ fn holds_up(c: &mut Ctx, f: u32) -> bool {
 fn holds_down(c: &mut Ctx, f: u32) -> bool {
     stick(c, f) & 4 != 0
 }
-fn stopped(c: &mut Ctx) -> bool {
+pub fn stopped(c: &mut Ctx) -> bool {
     c.rb(OVER) != 0
 }
 fn blocking(c: &mut Ctx, f: u32) -> bool {
     blocks(c, f) != 0
 }
-fn flags_clear(c: &mut Ctx, f: u32) {
+pub fn flags_clear(c: &mut Ctx, f: u32) {
     c.wb(f + 0x1b2, 0);
     move_flags_clear(c, f);
 }
-fn at_wall(c: &mut Ctx, f: u32) -> bool {
+pub fn at_wall(c: &mut Ctx, f: u32) -> bool {
     c.rb(f + 0x5b) != 0 || c.rb(f + AT_WALL) != 0
 }
 
@@ -148,7 +149,7 @@ fn walk_set(c: &mut Ctx, f: u32) {
 }
 
 /// Moves by the character's walking speed, 1/256 pixels: forwards, backwards and two for standing.
-fn walk(c: &mut Ctx, f: u32) {
+pub fn walk(c: &mut Ctx, f: u32) {
     let i = sx(c.rb(f + WALK) ^ c.rb(f + FLIP)) << 2;
     let at = off(c.rl(f + 0x30), i);
     let mut x = c.rw(at);
@@ -161,7 +162,7 @@ fn walk(c: &mut Ctx, f: u32) {
 
 /// A held fighter may soften the throw with the stick and a strong button, within 14 frames; the computer
 /// tosses a coin.
-fn throw_escape(c: &mut Ctx, f: u32) {
+pub fn throw_escape(c: &mut Ctx, f: u32) {
     let person = human(c, f);
     if person && c.rb(f + 0x3b6) != 0 { return }
     let it = other(c, f);
@@ -182,7 +183,7 @@ fn throw_escape(c: &mut Ctx, f: u32) {
 }
 
 /// Held by the opponent: where their frame says, in the picture it says.
-fn held(c: &mut Ctx, f: u32) {
+pub fn held(c: &mut Ctx, f: u32) {
     let it = other(c, f);
     let by = if c.rb(it + OLD) != 0 { 0x10 } else { sx(c.rb(it + CHARACTER)) };
     let table = c.rl(off(0x10_0228, by << 2));
@@ -207,7 +208,7 @@ fn held(c: &mut Ctx, f: u32) {
 }
 
 /// Sets a fighter up for a round.
-fn fighter_new(c: &mut Ctx, f: u32) {
+pub fn fighter_new(c: &mut Ctx, f: u32) {
     c.wb(f + ACTIVE, 1);
     c.wb(f + SHOWN, 1);
     let (old, person) = (c.rb(f + OLD) != 0, human(c, f));
@@ -247,7 +248,7 @@ fn fighter_new(c: &mut Ctx, f: u32) {
 }
 
 /// One more object that goes with each fighter.
-fn fighter_extra(c: &mut Ctx, f: u32) {
+pub fn fighter_extra(c: &mut Ctx, f: u32) {
     if c.rb(G + 0x349) != 0 && c.rb(G + 0x363) == 0 { return }
     let Some(o) = object_new(c) else { return };
     c.wb(o, 1);
@@ -317,6 +318,7 @@ fn alive(c: &mut Ctx, f: u32) {
         TURN => turn(c, f),
         BLOCK => block(c, f),
         ATTACK => attack(c, f),
+        WON | LOST => over(c, f),
         n => {
             let at = c.code_w(0x7_82e8 + n as u32);
             c.set_a(6, wide(f));
@@ -423,7 +425,7 @@ fn special_after_hit(c: &mut Ctx, f: u32) -> bool {
     c.wb(f + 0x292, 0);
     true
 }
-fn cancels_clear(c: &mut Ctx, f: u32) {
+pub fn cancels_clear(c: &mut Ctx, f: u32) {
     c.wb(f + 0x195, 0);
     c.wb(f + 0x2b0, 0);
 }
@@ -502,22 +504,23 @@ fn jump(c: &mut Ctx, f: u32) {
         4 => landed(c, f),
         6 => jump_attack(c, f),
         // Pushing off from the wall.
-        _ => {
-            let t = c.rb(f + 0x12d).wrapping_sub(1);
-            c.wb(f + 0x12d, t);
-            if t != 0 { return }
-            c.wb(f + STEP, 2);
-            c.wb(f + 0x126, 9);
-            let flip = c.rb(f + FLIP) ^ 1;
-            c.wb(f + FLIP, flip);
-            launch(c, f, [0x400, 5, 0x600, 0x48], flip == 0);
-            let chun = c.rb(f + CHARACTER) == 5;
-            anim_first(c, f, if chun { 0x4e } else { 0x52 });
-        }
+        _ => push_off(c, f),
     }
 }
+pub fn push_off(c: &mut Ctx, f: u32) {
+    let t = c.rb(f + 0x12d).wrapping_sub(1);
+    c.wb(f + 0x12d, t);
+    if t != 0 { return }
+    c.wb(f + STEP, 2);
+    c.wb(f + 0x126, 9);
+    let flip = c.rb(f + FLIP) ^ 1;
+    c.wb(f + FLIP, flip);
+    launch(c, f, [0x400, 5, 0x600, 0x48], flip == 0);
+    let chun = c.rb(f + CHARACTER) == 5;
+    anim_first(c, f, if chun { 0x4e } else { 0x52 });
+}
 /// 47: both stand still for a moment after a hit.
-fn hit_stop(c: &mut Ctx, f: u32) -> bool {
+pub fn hit_stop(c: &mut Ctx, f: u32) -> bool {
     let t = c.rb(f + 0x47);
     if t != 0 { c.wb(f + 0x47, t - 1) }
     t != 0
@@ -535,32 +538,40 @@ fn jump_fly(c: &mut Ctx, f: u32) {
 }
 
 /// Speeds and what slows them, x then y; `left`: to the left.
-fn launch(c: &mut Ctx, f: u32, [x, by_x, y, by_y]: [u16; 4], left: bool) {
+pub fn launch(c: &mut Ctx, f: u32, [x, by_x, y, by_y]: [u16; 4], left: bool) {
     let turn = |v: u16| if left { v.wrapping_neg() } else { v };
     for (a, v) in [(SPEED_X, turn(x)), (BRAKE_X, turn(by_x)), (SPEED_Y, y), (BRAKE_Y, by_y)] { c.ww(f + a, v) }
 }
 
 /// Chun-Li and Vega push off from the edge of the screen, with the stick away from it.
 fn wall_jump(c: &mut Ctx, f: u32) -> bool {
-    let me = c.rb(f + CHARACTER);
-    if !matches!(me, 5 | 0xb) || stopped(c) { return false }
+    let Some(wall) = (if stopped(c) { None } else { wall_near(c, f) }) else { return false };
+    if c.rw(f + INPUT) >> (wall & 0x1f) & 1 == 0 { return false }
+    wall_touch(c, f, wall, 8);
+    cancels_clear(c, f);
+    true
+}
+/// The wall such a fighter can push off from now: 0 left, 1 right.
+pub fn wall_near(c: &mut Ctx, f: u32) -> Option<u8> {
+    if !matches!(c.rb(f + CHARACTER), 5 | 0xb) { return None }
     let t = c.rb(f + 0x126);
     if t != 0 {
         c.wb(f + 0x126, t - 1);
-        return false;
+        return None;
     }
-    if c.rw(f + Y) < 0x68 || c.rw(f + SPEED_X) == 0 { return false }
+    if c.rw(f + Y) < 0x68 || c.rw(f + SPEED_X) == 0 { return None }
     let mut wall = c.rb(f + 0x5b);
     if wall == 0 { wall = c.rb(f + AT_WALL) }
-    if wall == 0 || c.rw(f + INPUT) >> ((wall - 1) & 0x1f) & 1 == 0 { return false }
-    c.wb(f + FLIP, wall - 1);
-    c.wb(f + STEP, 8);
+    (wall != 0).then(|| wall - 1)
+}
+pub fn wall_touch(c: &mut Ctx, f: u32, wall: u8, step: u8) {
+    c.wb(f + FLIP, wall);
+    c.wb(f + STEP, step);
     c.wb(f + 0x12d, 6);
     move_flags_clear(c, f);
-    cancels_clear(c, f);
     sound_at(c, 0x119_0051);
-    anim_first(c, f, if me == 5 { 0x4c } else { 0x50 });
-    true
+    let chun = c.rb(f + CHARACTER) == 5;
+    anim_first(c, f, if chun { 0x4c } else { 0x50 });
 }
 
 fn touch_down(c: &mut Ctx, f: u32) {
@@ -613,7 +624,7 @@ fn turn(c: &mut Ctx, f: u32) {
     }
 }
 /// As `anim_same`, which keeps the time in another register.
-fn anim_turn(c: &mut Ctx, f: u32, n: u16) {
+pub fn anim_turn(c: &mut Ctx, f: u32, n: u16) {
     let d3 = c.d(3);
     anim_same(c, f, n);
     c.set_d(3, d3);
@@ -674,10 +685,49 @@ fn round_over(c: &mut Ctx, f: u32) {
     c.wb(f + 0x124, 0);
     c.wb(f + 0x1f0, 0);
     let (over, me) = (c.rb(OVER), c.rb(f + PLAYER2));
-    let (what, how) = if over & 0x80 != 0 { (WON, 4) } else if over >> (me & 7) & 1 != 0 { (LOST, 0) } else { (WON, 2) };
+    let (what, how) = if over & 0x80 != 0 { (LOST, 4) } else if over >> (me & 7) & 1 != 0 { (WON, 0) } else { (LOST, 2) };
     begin(c, f, what, 0);
     c.wb(f + 0x1a3, how);
     anim_first(c, f, 2);
+}
+/// The round is over: stands for a moment, waits for DEB to clear, then shows joy, or that it has lost. 1A3: 0 won, 2 lost,
+/// 4 a draw, 6 joy at once.
+pub fn over(c: &mut Ctx, f: u32) {
+    let (how, step) = (c.rb(f + 0x1a3), c.rb(f + STEP));
+    if how == 6 || how == 0 && step == 8 {
+        // Original: 10 for the old characters, but nothing of their own for 3B6.
+        let n = if c.rb(f + OLD) != 0 { 0x10 } else { c.rb(f + CHARACTER) } as u32;
+        let at = c.code_l(0x7_9b66 + 4 * n);
+        c.set_a(6, wide(f));
+        c.set_d(0, 4 * n);
+        return c.call(at);
+    }
+    let go = match step {
+        0 => {
+            c.wb(f + 0x1e, 5);
+            true
+        }
+        4 => {
+            let go = c.rb(G + 0xdeb) == 0;
+            if go { c.wb(f + 0x1e, 0x28) }
+            go
+        }
+        8 => {
+            if how == 2 { anim_step(c, f); }
+            return;
+        }
+        _ => {
+            let t = c.rb(f + 0x1e).wrapping_sub(1);
+            c.wb(f + 0x1e, t);
+            t == 0
+        }
+    };
+    if go { next(c, f + STEP) }
+    if go && step == 6 && how != 0 {
+        c.wb(f + 0x1a0, 1);
+        return anim_first(c, f, 0x3c);
+    }
+    if !(how == 4 && step == 0) && human(c, f) && in_air(c, f) { to_fall(c, f) }
 }
 fn to_block(c: &mut Ctx, f: u32) {
     begin(c, f, BLOCK, 0);
@@ -764,7 +814,7 @@ fn lead_settle(c: &mut Ctx, f: u32) {
 }
 
 /// Has the fighter been hit in this frame? Health is below what it was, or 49 is set.
-fn hurt_check(c: &mut Ctx, f: u32) {
+pub fn hurt_check(c: &mut Ctx, f: u32) {
     if c.rb(f + STATE) != 2 { return }
     let mut health = c.rw(f + HEALTH) as i16;
     c.set_dw(3, health as u16);
@@ -796,7 +846,8 @@ fn hurt_check(c: &mut Ctx, f: u32) {
         }
     }
     if health < 0 {
-        if c.rb(f + DOING) == DRAW { return }
+        // `THROWN` sees to it when the fall is over.
+        if c.rb(f + DOING) == THROWN { return }
         let over = c.rb(OVER);
         let me = c.rb(f + PLAYER2);
         if over & 0x80 != 0 || over >> (me & 7) & 1 == 0 { return lose(c, f) }
@@ -1082,7 +1133,7 @@ fn fly(c: &mut Ctx, f: u32) {
 }
 
 /// Lost the round: falls, by the kind of the last hit, and lies there.
-fn knocked_out(c: &mut Ctx, f: u32) {
+pub fn knocked_out(c: &mut Ctx, f: u32) {
     let kind = c.rb(f + DOING);
     let step = c.rb(f + STEP);
     let flight = match kind {

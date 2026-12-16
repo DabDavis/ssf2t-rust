@@ -5,14 +5,15 @@
 //! memory and hardware accesses must agree; the game then goes on as if nothing had happened.
 //! swap: the rewrite's effects are kept instead (for the time the original takes, if no interrupt
 //! comes in it), with noise in the registers the original leaves rubbish in, and every picture is compared
-//! with an untouched run's. noise= limits that to some registers (bits as in lib.rs; 20000: the flags).
+//! with an untouched run's, as is what goes to the sound chip if there is a sound.bin. noise= limits that to some registers (bits as in lib.rs; 20000: the flags).
 //! fuzz: each call is also tried with some of the memory it reads changed, to get into branches
 //! that play does not reach. The addresses of the original's instructions that ran go to build/cov.txt.
 use m68k::Cpu;
 use ssf2t::board::{Board, Journal, LINES};
 use ssf2t::bot::Bot;
 use ssf2t_port::{all, vars::{obj, G, SCRATCH, TEXT, TILES_LEFT}, Ctx, Entry, BYTE_D2, BYTE_D3, ZF};
-use ssf2t::video::Video;
+use ssf2t::{sound::Sound, video::Video};
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 const FLAGS: u32 = 0x2_0000;
@@ -339,6 +340,8 @@ struct Report {
     tally: Vec<Tally>,
     frames: u64,
     differ: Option<u64>,
+    /// Writes to the sound chip compared, and how many were not the same.
+    sound: (usize, usize),
     cov: Vec<u32>,
 }
 
@@ -351,7 +354,14 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
     let ins = std::sync::Arc::new(ins);
     let machine = || {
         let mut b = Board::load(prefix).unwrap();
-        if swap { b.video = Some(Video::load(&format!("{}/gfx.bin", prefix.rsplit_once('/').map_or(".", |p| p.0))).unwrap()) }
+        if swap {
+            let dir = prefix.rsplit_once('/').map_or(".", |p| p.0);
+            b.video = Some(Video::load(&format!("{dir}/gfx.bin")).unwrap());
+            if let Ok(mut s) = Sound::load(&format!("{dir}/sound.bin")) {
+                s.writes();
+                b.add_sound(s);
+            }
+        }
         let mut c = Cpu::new();
         c.reset(&mut b);
         Machine { c, b, ins: ins.clone() }
@@ -368,6 +378,9 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
     }).collect();
     let frames = (seconds * 15625.0 / LINES as f64) as u64;
     let (mut frame, mut noise, mut differ) = (0, 1, None);
+    // What went to the sound chip and has not been compared yet, for each register.
+    let mut chip: Vec<[VecDeque<u16>; 2]> = vec![Default::default(); 256];
+    let mut sound = (0, 0);
     while frame < frames {
         if m.b.frame() != frame {
             frame = m.b.frame();
@@ -378,6 +391,16 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
                     break;
                 }
                 p.b.inputs = pb.inputs(frame);
+                for (i, b) in [&mut m.b, &mut p.b].into_iter().enumerate() {
+                    let Some(s) = &mut b.sound else { continue };
+                    s.take();
+                    for (_, r, v) in s.writes() { chip[r as usize][i].push_back(v) }
+                }
+                for [x, y] in &mut chip {
+                    let n = x.len().min(y.len());
+                    sound.0 += n;
+                    sound.1 += x.drain(..n).zip(y.drain(..n)).filter(|(a, b)| a != b).count();
+                }
             }
             m.b.inputs = bot1.inputs(frame);
         }
@@ -396,7 +419,7 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
             }
         }
     }
-    Report { tally, frames: frame, differ, cov }
+    Report { tally, frames: frame, differ, sound, cov }
 }
 
 fn main() {
@@ -452,7 +475,8 @@ fn main() {
                 Some(f) => println!("seed {s}: picture {f} differs from the plain run"),
                 None => println!("seed {s}: {} pictures the same as in the plain run", r.frames),
             }
-            failed |= r.differ.is_some();
+            if r.sound.0 > 0 { println!("seed {s}: {} writes to the sound chip, {} not the same", r.sound.0, r.sound.1) }
+            failed |= r.differ.is_some() || r.sound.1 * 20 > r.sound.0;
         }
     }
     for (e, t) in entries.iter().zip(&sum) {

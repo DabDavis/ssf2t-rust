@@ -9,7 +9,7 @@ playable all along. The emulator under it and the reverse-engineering tools are 
 (World 940223, its parent).
 
 ## Setup
-Make the data files in a checkout of sft2-decomp next to this one (see its README: `tools/dump.lua`, `tools/gfx.py`; `tools/flow.py` for
+Make the data files in a checkout of sft2-decomp next to this one (see its README: `tools/dump.lua`, `tools/gfx.py`, `tools/snd.py`; `tools/flow.py` for
 fuzzing), then `ln -s ../ssf2t/build build` (or wherever it is). `build/` is ignored by git.
 
 Cargo fetches the emulator's crates from GitHub. To work on both at once, put this into `.cargo/config.toml`:
@@ -19,13 +19,15 @@ Cargo fetches the emulator's crates from GitHub. To work on both at once, put th
     ssf2t = { path = "../ssf2t/rust/ssf2t" }
 
 ## Playing (play)
-`cargo build --release -p play`, then `target/release/play [ROM_PREFIX] [GFX]` (default build/ssf2xjr1 and build/gfx.bin).
+`cargo build --release -p play`, then `target/release/play [ROM_PREFIX] [GFX] [SOUND]` (default build/ssf2xjr1, build/gfx.bin
+and build/sound.bin).
 A window drawn with wgpu, 4:3 with sharp pixels. It runs the rewrites, and the original code for the
-rest; F4 switches to the original code alone and back. There is no sound yet. Settings are kept in ROM_PREFIX.eeprom.
+rest; F4 switches to the original code alone and back. The music and sounds come from
+an emulated sound board; without the sound file the game is silent. Settings are kept in ROM_PREFIX.eeprom.
 
 - Player 1: arrows, A S D punches, Z X C kicks, 1 start, 5 coin. Player 2: I J K L, T Y U, B N M, 2 and 6.
 - Game controllers: the first two play P1 and P2. X Y R1 punches, A B R2 kicks, Start, Select for a coin.
-- F2 test switch, F4 rewrites on or off, 9 service coin, P pause, Tab fast, F11 full screen, Esc quit.
+- F2 test switch, F4 rewrites on or off, F5 sound off, 9 service coin, P pause, Tab fast, F11 full screen, Esc quit.
 - On a 60 Hz display one game frame is run per picture, so the game is 0.6% fast (the board runs at 59.64 Hz).
 
 ## The rewrite (port)
@@ -53,13 +55,14 @@ rewritten function both versions run from the same state. Registers, memory and 
 in "v" is a two-player run.
 
 - `swap`: the rewrites take the originals' place, with noise in the registers the original leaves rubbish in, and every
-  picture is compared with an untouched run's. `noise` limits the noise to some registers, to find the one that matters.
+  picture is compared with an untouched run's, and so is what goes to the sound chip. `noise` limits the noise to some registers, to find the one that matters.
 - `fuzz`: each call is also tried with some of the memory it reads changed, and with invented pictures and texts, to get into
   branches that play does not reach. Values the game never has (a layer number that sends the original's jump table into
   nowhere) still give some differences, so these are printed but do not count as failures. `tools/fn.py -c` in sft2-decomp
   lists what is still not reached.
 
-Passed 2026-12-16: 170 rewrites, no difference in play; 28,624 pictures the same with the rewrites in place (seeds 4, 5v).
+Passed 2026-12-16: 170 rewrites, no difference in play; 28,624 pictures the same with the rewrites in place (seeds 4, 5v), and 437,964 writes to the sound
+chip in 150 s of each.
 
 `target/release/soak build/ssf2xjr1 SECONDS [SEED]` runs the game on the rewrites as `play` does, next to the original
 alone. They drift apart, as a rewrite takes no time; this is to find crashes. `SHOTS=N` writes every Nth picture of both to build/.

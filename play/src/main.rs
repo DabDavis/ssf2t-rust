@@ -1,15 +1,17 @@
-//! Super Turbo in a window. No sound yet.
-//! Usage: play [ROM_PREFIX] [GFX]   (default build/ssf2xjr1 and build/gfx.bin)
+//! Super Turbo in a window, with sound.
+//! Usage: play [ROM_PREFIX] [GFX] [SOUND]   (default build/ssf2xjr1, build/gfx.bin and build/sound.bin)
 //! Player 1: arrows, A S D punches, Z X C kicks, 1 start, 5 coin. Player 2: IJKL, T Y U, B N M, 2, 6. Or controllers.
-//! F2 test switch, F4 the original's code alone or with the rewrites, 9 service coin, P pause, Tab fast, F11 full screen, Esc quit.
+//! F2 test switch, F4 the original's code alone or with the rewrites, 9 service coin, P pause, F5 sound off, Tab fast, F11 full screen, Esc quit.
 //! Settings and scores are kept in ROM_PREFIX.eeprom. STATS=SECONDS prints the frame rate and quits.
+mod audio;
 mod gpu;
 mod input;
 
+use audio::Audio;
 use gpu::Gpu;
 use input::Inputs;
 use ssf2t::board::{Board, LINES};
-use ssf2t::video::Video;
+use ssf2t::{qsound, sound::Sound, video::Video};
 use ssf2t_port::game::Game;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -31,6 +33,8 @@ struct App {
     game: Game,
     inputs: Inputs,
     window: Option<(Arc<Window>, Gpu)>,
+    audio: Option<Audio>,
+    mute: bool,
     /// When the next frame is due, if the display does not set the pace.
     due: Instant,
     paused: bool,
@@ -52,6 +56,11 @@ impl App {
         let done = self.game.b.video.as_ref().unwrap().frames + 1;
         while self.game.b.video.as_ref().unwrap().frames < done {
             self.game.step().map_err(|e| format!("the game stopped at {:06X}: {e:?}", self.game.c.pc))?;
+        }
+        if let Some(s) = &mut self.game.b.sound {
+            let mut v = s.take();
+            if self.mute { v.fill([0; 2]) }
+            if let Some(a) = &self.audio { a.push(v) }
         }
         self.count.1 += 1;
         self.count.2 += t.elapsed();
@@ -132,6 +141,7 @@ impl ApplicationHandler for App {
                     match k {
                         KeyCode::Escape => el.exit(),
                         KeyCode::KeyP => self.paused = !self.paused,
+                        KeyCode::F5 => self.mute = !self.mute,
                         KeyCode::F4 => {
                             self.game.rewrites = !self.game.rewrites;
                             window.set_title(if self.game.rewrites { TITLE } else { "Super Street Fighter II Turbo (original code)" });
@@ -168,9 +178,20 @@ fn main() {
     if let Ok(v) = std::fs::read(&save) {
         for (w, b) in board.eeprom.words.iter_mut().zip(v.chunks_exact(2)) { *w = u16::from_be_bytes([b[0], b[1]]) }
     }
+    let mut audio = None;
+    match Sound::load(a.get(2).map_or("build/sound.bin", |s| s)) {
+        Ok(s) => {
+            board.add_sound(s);
+            match Audio::new(qsound::RATE) {
+                Ok(a) => { println!("sound at {}", a.name); audio = Some(a) }
+                Err(e) => eprintln!("no sound: {e}"),
+            }
+        }
+        Err(e) => eprintln!("no sound: {e} (make it with tools/snd.py of sft2-decomp)"),
+    }
     let now = Instant::now();
     let stats = std::env::var("STATS").ok().and_then(|s| s.parse().ok());
-    let mut app = App { game: Game::new(board), inputs: Inputs::new(), window: None, due: now, paused: false, hz: 0, save, stats, began: now, count: Default::default(), error: None };
+    let mut app = App { game: Game::new(board), inputs: Inputs::new(), window: None, audio, mute: false, due: now, paused: false, hz: 0, save, stats, began: now, count: Default::default(), error: None };
     let el = EventLoop::new().unwrap_or_else(|e| die(e.to_string()));
     el.set_control_flow(ControlFlow::Wait);
     let ran = el.run_app(&mut app);
@@ -179,6 +200,7 @@ fn main() {
     if app.stats.is_some() {
         let (shown, frames, busy) = app.count;
         let s = app.began.elapsed().as_secs_f64();
+        if let Some(a) = &app.audio { println!("{:.0} ms of sound waiting", a.waiting(qsound::RATE) * 1e3) }
         println!("{shown} pictures and {frames} frames in {s:.1} s: {:.2} frames a second, {:.2} ms of work each", frames as f64 / s, busy.as_secs_f64() * 1e3 / frames.max(1) as f64);
     }
     if let Some(e) = app.error { die(e) }

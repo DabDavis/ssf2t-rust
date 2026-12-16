@@ -47,6 +47,7 @@ rewrites and originals can be mixed freely.
 | hits.rs | who hits whom, damage, blocking, the kind of reaction, projectiles, the rising difficulty |
 | hurt.rs | hit and thrown: staggering, flying, lying, getting up, dizzy |
 | cpu.rs | the computer's fighter: the same states, and the scripts it follows |
+| frame.rs | once a frame, in the vertical blank: registers, inputs, coins, waking tasks; the raster line |
 | camera.rs | the three layers' cameras, layer 1's map drawn as it scrolls, every stage's leaning floor |
 | map.rs | pictures in the scroll layers |
 | sound.rs | commands for the sound CPU |
@@ -65,7 +66,7 @@ after it is a two-player run; with "m" the bot makes special moves, throws and s
   nowhere) still give some differences, so these are printed but do not count as failures. `tools/fn.py -c` in sft2-decomp
   lists what is still not reached.
 
-Passed 2026-12-16: 267 rewrites, no difference in play but for rubbish in a word of a sound command that nothing uses; 47,704 pictures and 1,106,455 writes to the
+Passed 2026-12-16: 277 rewrites, no difference in play but for rubbish in a word of sound commands that nothing uses; 47,704 pictures and 1,106,455 writes to the
 sound chip the same with the rewrites in place (100 s each of seeds 3, 6, 41m, 42vm, 43m, 46vm, 5v, 12v). The bot saw 5 of the 16 stages; `fuzz` runs the cameras and floors of all. If a picture differs, the memory that does is listed, with
 the frame since which it has.
 

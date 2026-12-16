@@ -50,7 +50,7 @@ fn debug_row(c: &mut Ctx, tile: u16) {
 }
 
 /// The three layers' scroll registers, from their copies.
-fn scroll_out(c: &mut Ctx) {
+pub fn scroll_out(c: &mut Ctx) {
     for i in [0, 4, 8, 2, 6, 10] {
         let v = c.rw(G + 0x5c + i);
         c.ww(0x80_410c + i, v);
@@ -58,7 +58,7 @@ fn scroll_out(c: &mut Ctx) {
 }
 
 /// The last four samples of both coin switches and the service switch, as one number each.
-fn coin_history(c: &mut Ctx, coins: u32) {
+pub fn coin_history(c: &mut Ctx, coins: u32) {
     let mut h = [0u8; 3];
     for a in [0x81, 0x80, 0x7f, 0x7e] {
         let v = c.rb(G + a);
@@ -113,7 +113,7 @@ fn fill_cells_at(c: &mut Ctx, n: u32) {
 }
 
 /// Hands the oldest waiting command to the sound CPU if it has taken the last one.
-fn sound_out(c: &mut Ctx) {
+pub fn sound_out(c: &mut Ctx) {
     c.wb(0x61_9ffd, 0);
     if c.rb(G + 0x341) != 0 { c.wb(0x61_9ffd, 0xff) }
     let at = c.rw(SOUND_TAIL);

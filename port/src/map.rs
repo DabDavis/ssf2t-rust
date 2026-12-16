@@ -3,6 +3,12 @@
 use super::{object::{anim_set, far_from_layer3}, vars::{obj::*, *}, *};
 
 entries! {
+    0x0055bc => layer1_tiles(D0 | D1 | D2 | D3 | D4 | A0 | A1 | A2 | ZF) |c| map_tiles(c, 2, false);
+    0x0055ea => layer1_cells(D0 | D1 | D2 | D3 | D4 | A0 | A1 | A2 | ZF) |c| map_tiles(c, 2, true);
+    0x00561e => layer2_tiles(D0 | D1 | D2 | D3 | D4 | A0 | A1 | A2 | ZF) |c| map_tiles(c, 0, false);
+    0x00564c => layer2_cells(D0 | D1 | D2 | D3 | D4 | A0 | A1 | A2 | ZF) |c| map_tiles(c, 0, true);
+    0x005680 => layer3_tiles(D0 | D1 | D2 | D3 | D4 | A0 | A1 | A2 | ZF) |c| map_tiles(c, 4, false);
+    0x0056ae => layer3_cells(D0 | D1 | D2 | D3 | D4 | A0 | A1 | A2 | ZF) |c| map_tiles(c, 4, true);
     0x005410 => layer1_cell_of(D0 | D1) |c| { let o = c.a(6); let y = c.rw(o + Y); let a = cell_of(c, o, 2); c.set_a(0, a); c.set_dw(2, (!y & 0xf8) >> 1) };
     0x005418 => layer1_cell(D0 | D1) |c| { let y = c.dw(1); let a = layer1_cell(c.dw(0), y); c.set_a(0, a); c.set_dw(2, (!y & 0xf8) >> 1) };
     0x00543c => layer2_cell_of(D0 | D1) |c| { let o = c.a(6); let y = c.rw(o + Y); let a = cell_of(c, o, 0); c.set_a(0, a); c.set_dw(2, (!y & 0xf0) >> 2) };
@@ -69,19 +75,33 @@ fn map_picture(c: &mut Ctx, o: u32) -> bool {
     let (columns, rows, attrs) = (c.rw(from), c.rw(from + 2), c.rw(from + 4) != 0);
     from += 6;
     let layer = c.rb(o + LAYER);
+    if c.rb(o + LIST) == 0 && far_from(c, o, layer) { return false }
+    put_tiles(c, o, layer, from, (columns, rows), attrs);
+    true
+}
+
+/// The same for a picture the caller has: in a1, with its size in d3 and d4.
+fn map_tiles(c: &mut Ctx, layer: u8, attrs: bool) {
+    let (o, from, size) = (c.a(6), c.a(1), (c.dw(3), c.dw(4)));
+    let far = far_from(c, o, layer);
+    if !far { put_tiles(c, o, layer, from, size, attrs) }
+    c.set_z(!far);
+}
+
+fn far_from(c: &mut Ctx, o: u32, layer: u8) -> bool {
+    match layer {
+        0 => far_from_layer2(c, o),
+        2 => far_from_layer1(c, o),
+        _ => far_from_layer3(c, o),
+    }
+}
+
+fn put_tiles(c: &mut Ctx, o: u32, layer: u8, mut from: u32, (columns, rows): (u16, u16), attrs: bool) {
     let (first_tile, column) = match layer {
         0 => (0x2000, 0x40),
         2 => (0, 0x80),
         _ => (0x5600, 0x20),
     };
-    if c.rb(o + LIST) == 0 {
-        let far = match layer {
-            0 => far_from_layer2(c, o),
-            2 => far_from_layer1(c, o),
-            _ => far_from_layer3(c, o),
-        };
-        if far { return false }
-    }
     let cell = cell_of(c, o, layer);
     for x in 0..columns as u32 {
         for y in 0..rows as u32 {
@@ -97,5 +117,4 @@ fn map_picture(c: &mut Ctx, o: u32) -> bool {
             from += if attrs { 4 } else { 2 };
         }
     }
-    true
 }

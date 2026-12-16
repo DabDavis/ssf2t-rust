@@ -16,7 +16,7 @@ pub fn sound_queue(c: &mut Ctx, command: [u32; 3]) {
     if c.rb(G + 0x2dd) == 0 && c.rb(G + 0x317) == 0 && c.rb(DEMO) != 0 { return }
     sound_put(c, command);
 }
-fn sound_put(c: &mut Ctx, command: [u32; 3]) {
+pub fn sound_put(c: &mut Ctx, command: [u32; 3]) {
     let at = c.rw(SOUND_HEAD);
     for (i, v) in command.into_iter().enumerate() { c.wl(off(SOUND_QUEUE, at) + 4 * i as u32, v) }
     c.ww(SOUND_HEAD, at.wrapping_add(0x10) & 0xff0);

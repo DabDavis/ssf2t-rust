@@ -72,6 +72,8 @@ struct Outcome {
 
 /// Below the stack pointer everything is dead.
 fn dead(a: u32, sp: u32) -> bool {
+    // The interrupts' stack pointer has its upper byte set.
+    let sp = sp & 0xff_ffff;
     a < sp && a >= sp.wrapping_sub(0x400) || SCRATCH.iter().any(|&(x, y)| (x..y).contains(&a))
 }
 
@@ -202,7 +204,7 @@ fn fuzz(m: &mut Machine, e: &Entry, t: &mut Tally, noise: &mut u32, cov: &mut Ve
     at.dedup();
     if at.is_empty() { return }
     let known: Vec<u32> = r.orig.seen.iter().map(|x| x.0).chain(r.orig.out.iter().map(|x| x.0)).chain([0x80_40e0]).collect();
-    for _ in 0..if CAMERA_WAYS.contains(&e.name) { 0 } else { 4 } {
+    for _ in 0..if CAMERA_WAYS.contains(&e.name) || SCROLL_WAYS.contains(&e.name) { 0 } else { 4 } {
         let mut was = vec![];
         for _ in 0..1 + next(noise) % 3 {
             let a = at[next(noise) as usize % at.len()];
@@ -249,6 +251,7 @@ fn attempt(m: &mut Machine, e: &Entry, t: &mut Tally, cov: &mut Vec<u32>, known:
 }
 
 /// These jump by what they read, so they only get invented stages and camera modes that exist.
+const SCROLL_WAYS: [&str; 2] = ["scroll_copies", "raster_scroll"];
 const CAMERA_WAYS: [&str; 5] = ["cameras_frame", "camera1_frame", "camera3_frame", "floor", "floor_frame"];
 
 /// Invented data for the functions that read pictures and texts, put into graphics RAM: ROM
@@ -261,6 +264,12 @@ fn made_up(m: &mut Machine, name: &str, noise: &mut u32) -> Vec<(u32, u16)> {
         b.poke(a, v);
     };
     let mut n = |below: u32| (next(noise) >> 3) % below;
+    if SCROLL_WAYS.contains(&name) {
+        for (a, v) in [(G + 0xcb0, n(16)), (G + 0x2de, n(2) << 8), (G + 0x342, 1), (CAMERA2, n(2) << 8), (G + 0x94, n(2) << 7)] {
+            set(&mut m.b, a, v as u16);
+        }
+        return was;
+    }
     if CAMERA_WAYS.contains(&name) {
         // Any stage, and any way for the cameras to go.
         set(&mut m.b, STAGE, n(16) as u16);

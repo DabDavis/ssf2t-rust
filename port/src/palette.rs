@@ -47,7 +47,7 @@ fn fade_row(c: &mut Ctx, row: u32, done: u32, by: u16, bit: u32) {
 }
 
 /// Writes `n` blocks of 4 x 4 map cells side by side; the list has their numbers in the table at 300000.
-fn map_blocks(c: &mut Ctx, to: u32, list: u32, n: u32) {
+pub fn map_blocks(c: &mut Ctx, to: u32, list: u32, n: u32) {
     for i in 0..n {
         let from = 0x30_0000 + ((c.rw(list + 2 * i) as u32) << 6);
         for row in 0..4 {

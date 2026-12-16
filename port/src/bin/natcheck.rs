@@ -11,7 +11,7 @@
 use m68k::Cpu;
 use ssf2t::board::{Board, Journal, LINES};
 use ssf2t::bot::Bot;
-use ssf2t_port::{all, vars::{obj, G, SCRATCH, SOUND_QUEUE, TEXT, TILES_LEFT}, Ctx, Entry, BYTE_D2, BYTE_D3, ZF};
+use ssf2t_port::{all, vars::{obj, CAMERA1, CAMERA2, CAMERA3, G, SCRATCH, SOUND_QUEUE, STAGE, TEXT, TILES_LEFT}, Ctx, Entry, BYTE_D2, BYTE_D3, ZF};
 use ssf2t::{sound::Sound, video::Video};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -202,7 +202,7 @@ fn fuzz(m: &mut Machine, e: &Entry, t: &mut Tally, noise: &mut u32, cov: &mut Ve
     at.dedup();
     if at.is_empty() { return }
     let known: Vec<u32> = r.orig.seen.iter().map(|x| x.0).chain(r.orig.out.iter().map(|x| x.0)).chain([0x80_40e0]).collect();
-    for _ in 0..4 {
+    for _ in 0..if CAMERA_WAYS.contains(&e.name) { 0 } else { 4 } {
         let mut was = vec![];
         for _ in 0..1 + next(noise) % 3 {
             let a = at[next(noise) as usize % at.len()];
@@ -248,6 +248,9 @@ fn attempt(m: &mut Machine, e: &Entry, t: &mut Tally, cov: &mut Vec<u32>, known:
     for &(a, v) in was.iter().rev() { m.b.poke(a, v) }
 }
 
+/// These jump by what they read, so they only get invented stages and camera modes that exist.
+const CAMERA_WAYS: [&str; 5] = ["cameras_frame", "camera1_frame", "camera3_frame", "floor", "floor_frame"];
+
 /// Invented data for the functions that read pictures and texts, put into graphics RAM: ROM
 /// data uses only some of what the original understands. What was there before.
 fn made_up(m: &mut Machine, name: &str, noise: &mut u32) -> Vec<(u32, u16)> {
@@ -258,6 +261,21 @@ fn made_up(m: &mut Machine, name: &str, noise: &mut u32) -> Vec<(u32, u16)> {
         b.poke(a, v);
     };
     let mut n = |below: u32| (next(noise) >> 3) % below;
+    if CAMERA_WAYS.contains(&name) {
+        // Any stage, and any way for the cameras to go.
+        set(&mut m.b, STAGE, n(16) as u16);
+        for (camera, x_ways, y_ways) in [(CAMERA1, 4, 10), (CAMERA3, 2, 8)] {
+            let v = n(x_ways) << 9 | n(y_ways) << 1;
+            set(&mut m.b, camera + 0x2a, v as u16);
+        }
+        set(&mut m.b, CAMERA1 + 4, (n(3) << 9) as u16);
+        for a in [CAMERA1, CAMERA2, CAMERA3] {
+            set(&mut m.b, a + obj::X, n(0x400) as u16);
+            set(&mut m.b, a + obj::Y, n(0x300) as u16);
+        }
+        set(&mut m.b, CAMERA2 + 0x32, (n(9) as u16).wrapping_sub(4));
+        return was;
+    }
     if name == "draw_text" {
         let mut text = vec![0x20, 0x80];
         for _ in 0..n(30) {

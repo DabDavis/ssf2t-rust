@@ -859,7 +859,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "m68k"
 version = "0.1.0"
-source = "git+https://github.com/DabDavis/sft2-decomp#68f802e06b387e72756fe58258b7c3f703cc64f8"
+source = "git+https://github.com/DabDavis/sft2-decomp#226b6d24a4a1b8a9349145bccaa1b63c1c95bf7a"
 
 [[package]]
 name = "mach2"
@@ -1831,7 +1831,7 @@ dependencies = [
 [[package]]
 name = "ssf2t"
 version = "0.1.0"
-source = "git+https://github.com/DabDavis/sft2-decomp#68f802e06b387e72756fe58258b7c3f703cc64f8"
+source = "git+https://github.com/DabDavis/sft2-decomp#226b6d24a4a1b8a9349145bccaa1b63c1c95bf7a"
 dependencies = [
  "m68k",
  "z80",
@@ -2792,7 +2792,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 [[package]]
 name = "z80"
 version = "0.1.0"
-source = "git+https://github.com/DabDavis/sft2-decomp#68f802e06b387e72756fe58258b7c3f703cc64f8"
+source = "git+https://github.com/DabDavis/sft2-decomp#226b6d24a4a1b8a9349145bccaa1b63c1c95bf7a"
 
 [[package]]
 name = "zerocopy"

@@ -1,5 +1,5 @@
 //! Runs the game with the rewrites in place, as `play` does, next to the original alone.
-//! Usage: soak ROM_PREFIX SECONDS [SEED]   (a seed ending in "v": two players)
+//! Usage: soak ROM_PREFIX SECONDS [SEED]   (a seed: a number, "v" after it for two players, "m" for special moves)
 //! SHOTS=N writes both pictures of every Nth frame to build/shotNNNNNN.ppm, the rewrites' on top.
 //! With a sound.bin next to ROM_PREFIX it plays the sound too, and prints how much there was.
 //! The rewrites take no time, so the two part ways where the original was too slow for a frame;
@@ -21,7 +21,7 @@ fn main() {
         }
         let mut g = Game::new(b);
         g.rewrites = rewrites;
-        (g, Bot::new(seed.trim_end_matches('v').parse().unwrap(), seed.ends_with('v')), std::time::Duration::ZERO, (0, 0.0))
+        (g, Bot::named(seed), std::time::Duration::ZERO, (0, 0.0))
     };
     let mut runs = [start(true), start(false)];
     let (mut same, mut first) = (0, None);

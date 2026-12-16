@@ -1,5 +1,5 @@
 //! Runs the rewrites of port/src against the originals while the bot plays.
-//! Usage: natcheck ROM_PREFIX SECONDS [SEED...] [only=NAME,NAME] [swap [noise=HEX] | fuzz]   (a seed ending in "v": two players)
+//! Usage: natcheck ROM_PREFIX SECONDS [SEED...] [only=NAME,NAME] [swap [noise=HEX] | fuzz]   (a seed: a number, "v" after it for two players, "m" for special moves)
 //! Each time the game enters a rewritten function, the original is run to its return, its
 //! effects are noted and taken back, and the rewrite is run from the same state. Registers,
 //! memory and hardware accesses must agree; the game then goes on as if nothing had happened.
@@ -342,8 +342,8 @@ struct Report {
     differ: Option<u64>,
     /// Where memory differed then, and since which frame.
     ram: String,
-    /// Writes to the sound chip compared, and how many were not the same.
-    sound: (usize, usize),
+    /// Writes to the sound chip compared, how many were not the same, and the frame of the first.
+    sound: (usize, usize, u64),
     cov: Vec<u32>,
 }
 
@@ -368,7 +368,7 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
         c.reset(&mut b);
         Machine { c, b, ins: ins.clone() }
     };
-    let bot = || Bot::new(seed.trim_end_matches('v').parse().unwrap(), seed.ends_with('v'));
+    let bot = || Bot::named(seed);
     let (mut m, mut bot1) = (machine(), bot());
     let mut plain = swap.then(|| (machine(), bot()));
     let mut at = vec![0u16; 0x20_0000];
@@ -382,7 +382,7 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
     let (mut frame, mut noise, mut differ) = (0, 1, None);
     // What went to the sound chip and has not been compared yet, for each register.
     let mut chip: Vec<[VecDeque<u16>; 2]> = vec![Default::default(); 256];
-    let mut sound = (0, 0);
+    let mut sound = (0, 0, 0);
     // Since which frame each word of memory outside of the stacks has differed from the plain run's.
     let mut since = vec![0; if swap { 0x8000 } else { 0 }];
     let mut ram = String::new();
@@ -418,7 +418,9 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
                 for [x, y] in &mut chip {
                     let n = x.len().min(y.len());
                     sound.0 += n;
-                    sound.1 += x.drain(..n).zip(y.drain(..n)).filter(|(a, b)| a != b).count();
+                    let bad = x.drain(..n).zip(y.drain(..n)).filter(|(a, b)| a != b).count();
+                    if bad > 0 && sound.1 == 0 { sound.2 = frame }
+                    sound.1 += bad;
                 }
             }
             m.b.inputs = bot1.inputs(frame);
@@ -494,7 +496,7 @@ fn main() {
                 Some(f) => println!("seed {s}: picture {f} differs from the plain run; memory since {}", r.ram),
                 None => println!("seed {s}: {} pictures the same as in the plain run", r.frames),
             }
-            if r.sound.0 > 0 { println!("seed {s}: {} writes to the sound chip, {} not the same", r.sound.0, r.sound.1) }
+            if r.sound.0 > 0 { println!("seed {s}: {} writes to the sound chip, {} not the same{}", r.sound.0, r.sound.1, if r.sound.1 > 0 { format!(", the first at frame {}", r.sound.2) } else { String::new() }) }
             failed |= r.differ.is_some() || r.sound.1 * 20 > r.sound.0;
         }
     }

@@ -5,6 +5,7 @@ use ssf2t::board::Board;
 use m68k::{Bus, Cpu};
 
 pub mod game;
+mod hits;
 mod hud;
 mod input;
 mod object;
@@ -189,7 +190,7 @@ macro_rules! entries {
 use entries;
 
 pub fn all() -> impl Iterator<Item = &'static Entry> {
-    [hud::ENTRIES, input::ENTRIES, object::ENTRIES, palette::ENTRIES, sprite::ENTRIES, camera::ENTRIES, cpu::ENTRIES, fighter::ENTRIES, hurt::ENTRIES, map::ENTRIES, moves::ENTRIES, pool::ENTRIES, sound::ENTRIES].into_iter().flatten()
+    [hud::ENTRIES, input::ENTRIES, object::ENTRIES, palette::ENTRIES, sprite::ENTRIES, camera::ENTRIES, cpu::ENTRIES, fighter::ENTRIES, hurt::ENTRIES, hits::ENTRIES, map::ENTRIES, moves::ENTRIES, pool::ENTRIES, sound::ENTRIES].into_iter().flatten()
 }
 
 /// The rewrite of the function at `at`.

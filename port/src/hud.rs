@@ -14,8 +14,8 @@ entries! {
     0x010026 => win_mark(D5 | D6 | A0) |c| { let (x, y, at) = (c.dw(5), c.dw(6), c.a(0) - HUD_LIST); win_mark(c, x, y, at) };
     0x010054 => health_shown_step(D0 | D1) |c| { let f = c.a(2); health_shown_step(c, f) };
     0x0100e4 => health_bars(D0 | D1 | D3 | D5 | D6 | A0 | A1 | A2) health_bars;
-    0x01068e => super_meters(D0 | D1 | D2 | D3 | D4 | D5 | D6 | A0 | A1 | A2 | A3) super_meters;
-    0x010918 => super_text(D1 | D2 | D3 | D4 | D5 | D6 | A0 | A1 | A3) |c| {
+    0x01068e => super_meters(D0 | D1 | D2 | D4 | D5 | D6 | A0 | A1 | A2 | A3) super_meters;
+    0x010918 => super_text(D1 | D2 | D4 | D5 | D6 | A0 | A1 | A3) |c| {
         let (f, colour, pos, at) = (c.a(2), c.dw(0), c.d(5), c.a(0) - HUD_LIST);
         super_text(c, f, colour, pos, at)
     };
@@ -266,6 +266,8 @@ fn super_text(c: &mut Ctx, f: u32, colour: u16, pos: u32, at: u32) {
     for (i, by) in [0x20, 0x10, 0, 0xfff0].into_iter().enumerate() {
         super_digit(c, f, 2 * i as u16, pos_left(pos, by), at + 8 * i as u32);
     }
+    // The next frame's sound commands may still have this in them (`sound_at`), and the sound CPU uses it.
+    c.set_d(3, 6);
 }
 
 fn super_digit(c: &mut Ctx, f: u32, i: u16, pos: u32, at: u32) {

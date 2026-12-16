@@ -51,9 +51,7 @@ entries! {
     0x0bf578 => leg_box(D1 | ZF) |c| { let o = c.a(2); box_entry(c, o, 0xa, 4, 2, 4) };
     0x0bf588 => push_box(D1 | ZF) |c| { let o = c.a(2); box_entry(c, o, 0xd, 8, 2, 4) };
     0x0bf5ae => attack_overlap(D0 | D1 | D5 | D6 | ZF) |c| {
-        // An attack box may have another x for this, marked by its sign.
-        let v = c.rb(c.a(3) + 5);
-        let x = if v & 0x80 != 0 { (v as u16).wrapping_neg() } else { sx(c.rb(c.a(3))) };
+        let x = attack_x(c, c.a(3));
         overlap_entry(c, x)
     };
     0x0bf5ba => overlap(D0 | D1 | D5 | D6 | ZF) |c| { let x = sx(c.rb(c.a(3))); overlap_entry(c, x) };
@@ -374,13 +372,19 @@ fn box_entry(c: &mut Ctx, o: u32, field: u32, list: u32, shift: u32, reg: usize)
     c.set_d(0, if b.is_some() { 1 } else { c.d(0) & !0xff });
     c.set_z(b.is_none());
 }
-fn box_at(c: &mut Ctx, o: u32, field: u32, list: u32, shift: u32) -> Option<u32> {
+pub fn box_at(c: &mut Ctx, o: u32, field: u32, list: u32, shift: u32) -> Option<u32> {
     let frame = c.rl(o + ANIM);
     let n = c.rb(frame + field);
     if n == 0 { return None }
     let boxes = c.rl(o + BOXES);
     let at = c.rw(boxes + list);
     Some(off(off(boxes, at), sx(n) << shift))
+}
+
+/// An attack box may have another x for hitting, marked by its sign.
+pub fn attack_x(c: &mut Ctx, b: u32) -> u16 {
+    let v = c.rb(b + 5);
+    if v & 0x80 != 0 { (v as u16).wrapping_neg() } else { sx(c.rb(b)) }
 }
 
 /// How deep the two fighters stand in each other sideways, if their push boxes touch.
@@ -410,7 +414,7 @@ fn overlap_entry(c: &mut Ctx, x: u16) {
 /// Boxes are x, y (from the object, x forwards) and half width, half height. Where they were
 /// is noted at BOX_AT. The depths are what would move the first box just out of the second;
 /// without a touch they are only the second one's position.
-fn overlap(c: &mut Ctx, (o1, b1, x1): (u32, u32, u16), (o2, b2): (u32, u32)) -> (bool, u16, Option<u16>) {
+pub fn overlap(c: &mut Ctx, (o1, b1, x1): (u32, u32, u16), (o2, b2): (u32, u32)) -> (bool, u16, Option<u16>) {
     fn depth(d: u16, reach: u16) -> Option<u16> {
         if d.wrapping_add(reach) > reach.wrapping_mul(2) { return None }
         Some(if d & 0x8000 != 0 { d.wrapping_add(reach) } else { d.wrapping_sub(reach) })

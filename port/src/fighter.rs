@@ -19,8 +19,8 @@ entries! {
     };
     0x0044d0 => pressed(ZF) |c| { let v = newly(c, INPUT, INPUT_LAST) & c.dw(1); c.set_dw(0, v); c.set_z(v == 0) };
     0x0044de => released(ZF) |c| { let v = newly(c, INPUT_LAST, INPUT) & c.dw(1); c.set_dw(0, v); c.set_z(v == 0) };
-    0x00524e => fighter_anim(D0 | D1 | D6 | A0 | A4) |c| { let (f, n, i) = (c.a(6), c.dw(1), c.d(0) as u8); fighter_anim(c, f, 0x10_0088, n, i) };
-    0x005256 => fighter_anim_first(D0 | D1 | D6 | A0 | A4) |c| { let (f, n) = (c.a(6), c.dw(1)); fighter_anim(c, f, 0x10_0110, n, 0) };
+    0x00524e => fighter_anim(D1 | D6 | A0 | A4) |c| { let (f, n, i) = (c.a(6), c.dw(1), c.d(0) as u8); fighter_anim(c, f, 0x10_0088, n, i) };
+    0x005256 => fighter_anim_first(D1 | D6 | A0 | A4) |c| { let (f, n) = (c.a(6), c.dw(1)); fighter_anim(c, f, 0x10_0110, n, 0) };
     0x077f02 => fighters_frame(JUNK) fighters_frame;
     0x078030 => fighter_frame(JUNK) |c| { let f = c.a(6); fighter_frame(c, f) };
     0x07805a => overlay_set(D0 | A0 | A1) |c| { let f = c.a(6); overlay_set(c, f) };
@@ -78,7 +78,7 @@ pub fn other(c: &mut Ctx, f: u32) -> u32 {
 }
 
 /// Super meter, 30 hex at most.
-fn meter_add(c: &mut Ctx, f: u32, by: u8) {
+pub fn meter_add(c: &mut Ctx, f: u32, by: u8) {
     let v = c.rb(f + METER).wrapping_add(by);
     c.wb(f + METER, if v > 0x30 { 0x30 } else { v });
 }
@@ -101,7 +101,11 @@ pub fn fighter_anim(c: &mut Ctx, f: u32, table: u32, n: u16, i: u8) {
     let function = c.rl(off(table, (who as i8 as u16) << 2));
     let list = function + match table { 0x10_0000 => 0x34, 0x10_0088 => 0x2a, _ => 4 };
     let at = c.code_w(off(list, n));
-    let a = nth(c, off(list, at), i);
+    let list = off(list, at);
+    let a = nth(c, list, i);
+    // Some attacks shout by this (`sound_voice`).
+    if table == 0x10_0110 { c.set_d(0, 0) }
+    c.set_dw(0, a.wrapping_sub(list) as u16);
     anim_set(c, f, a);
 }
 

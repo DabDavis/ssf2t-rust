@@ -23,6 +23,10 @@ entries! {
 /// Debug mode with switch 5 on: colours the screen to show where the frame's time goes. The colour for part `i`.
 pub fn debug_meter(c: &mut Ctx, i: u16) -> u16 {
     let colour = c.code_w(0x1940 + i as u32 * 2);
+    debug_show(c, colour);
+    colour
+}
+pub fn debug_show(c: &mut Ctx, colour: u16) {
     if c.rb(DEBUG) != 0 && c.rb(DEBUG + 1) == 0 && c.rb(G + 0x94) & 0x20 != 0 {
         c.ww(0x80_410c, 0xffc0);
         c.ww(0x80_410e, 0);
@@ -30,7 +34,6 @@ pub fn debug_meter(c: &mut Ctx, i: u16) -> u16 {
         c.ww(0x80_4166, layers);
         debug_row(c, colour);
     }
-    colour
 }
 
 fn debug_meter_end(c: &mut Ctx) {

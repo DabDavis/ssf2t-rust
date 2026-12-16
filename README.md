@@ -44,6 +44,7 @@ rewrites and originals can be mixed freely.
 | pool.rs | the objects: where they come from, and calling the function of each |
 | fighter.rs | the fighters' turn in a frame, pushing apart, blocking, the computer's choices |
 | moves.rs | standing, walking, crouching, jumping, blocking, whether a hit came, knocked out, the end of a round |
+| hits.rs | who hits whom, damage, blocking, the kind of reaction, projectiles, the rising difficulty |
 | hurt.rs | hit and thrown: staggering, flying, lying, getting up, dizzy |
 | cpu.rs | the computer's fighter: the same states, and the scripts it follows |
 | camera.rs | the cameras, the leaning floors |
@@ -54,8 +55,8 @@ rewrites and originals can be mixed freely.
 
 ## Checking
 `target/release/natcheck build/ssf2xjr1 SECONDS [SEED...] [only=NAME,NAME] [swap [noise=HEX] | fuzz]`: a bot plays, and each time the game enters a
-rewritten function both versions run from the same state. Registers, memory and hardware accesses must agree. A seed ending
-in "v" is a two-player run.
+rewritten function both versions run from the same state. Registers, memory and hardware accesses must agree. A seed with "v"
+after it is a two-player run; with "m" the bot makes special moves, throws and supers, not just random presses.
 
 - `swap`: the rewrites take the originals' place, with noise in the registers the original leaves rubbish in, and every
   picture is compared with an untouched run's, and so is what goes to the sound chip. `noise` limits the noise to some registers, to find the one that matters.
@@ -64,15 +65,15 @@ in "v" is a two-player run.
   nowhere) still give some differences, so these are printed but do not count as failures. `tools/fn.py -c` in sft2-decomp
   lists what is still not reached.
 
-Passed 2026-12-16: 253 rewrites, no difference in play; 35,778 pictures and 811,810 writes to the
-sound chip the same with the rewrites in place (100 s each of seeds 3, 5v, 6, 11, 12v, 13). If a picture differs, the memory that does is listed, with
+Passed 2026-12-16: 260 rewrites, no difference in play; 47,704 pictures and 1,094,888 writes to the
+sound chip the same with the rewrites in place (100 s each of seeds 41m, 42vm, 44vm, 46vm, 48vm, 50vm, 5v, 12v). If a picture differs, the memory that does is listed, with
 the frame since which it has.
 
 `target/release/soak build/ssf2xjr1 SECONDS [SEED]` runs the game on the rewrites as `play` does, next to the original
 alone. They drift apart, as a rewrite takes no time; this is to find crashes. `SHOTS=N` writes every Nth picture of both to build/.
 
 Good to know: the original is careless with registers, and some of that counts. Its sound commands have words in them that are
-whatever was in d1 and d3, and callers often load only the low byte of a register that a function left small. Where that was
+whatever was in d1 and d3, some shouts are picked by what starting an animation left in d0, and callers often load only the low byte of a register that a function left small. Where that was
 found, the rewrite leaves the same value, with a comment.
 
 Tables read relative to the program counter are encrypted with the code; the same table read through an address

@@ -3,8 +3,20 @@ use super::{vars::{obj::*, *}, *};
 
 entries! {
     0x002ed0 => anim_set(0) |c| { let (o, a) = (c.a(6), c.a(0)); anim_set(c, o, a) };
+    0x002ec4 => anim_set_nth(0) |c| {
+        let (o, list, n) = (c.a(6), c.a(0), c.d(0) as u8);
+        let a = nth(c, list, n);
+        // Callers put their next number only into the low byte of d0.
+        c.set_dw(0, a.wrapping_sub(list) as u16);
+        c.set_a(0, a);
+        anim_set(c, o, a);
+    };
     0x002ee2 => anim_step(D1) |c| { let o = c.a(6); if let Some(a) = anim_step(c, o) { c.set_a(0, a) } };
     0x002f68 => move_by_speed(D0) |c| { let o = c.a(6); move_by_speed(c, o) };
+    0x002f50 => move_faster(D0) |c| { let o = c.a(6); move_faster(c, o) };
+    0x004334 => land(D1 | ZF) |c| { let o = c.a(6); let v = land(c, o); c.set_d(0, v as u32); c.set_z(!v) };
+    0x0043d0 => slide(D0 | D1 | D2 | ZF) |c| { let o = c.a(6); let v = slide(c, o); c.set_z(!v) };
+    0x0b97ae => shadows(D0 | A0 | A3 | A4 | A6) |c| { shadow_follow(c, G + 0x15a2, P1); shadow_follow(c, G + 0x16a2, P2) };
     0x003036 => list_if_visible(D0 | D1 | A0 | A1) |c| { let o = c.a(6); list_if_visible(c, o) };
     0x00311e => world_pos(A1) |c| {
         let o = c.a(6);
@@ -13,6 +25,7 @@ entries! {
         c.set_dw(1, y);
         c.set_a(0, camera);
     };
+    0x0030d4 => list_by_kind(D0 | D1 | A0) |c| { let o = c.a(6); list_by_kind(c, o) };
     0x0031ec => list_add_8(D0 | D1 | A0) |c| { let o = c.a(6); list_add(c, o, 0x1582, 0x154d) };
     0x0041d2 => in_reach(D1 | D4 | D5 | A1 | ZF) |c| {
         let (me, it, i) = (c.a(6), c.a(0), c.d(6) as u8);
@@ -21,10 +34,12 @@ entries! {
         c.set_z(!v);
     };
     0x0042b6 => defence_level(D0 | D1 | D2 | A0) |c| { let f = c.a(6); defence_level(c, f) };
-    0x0043f4 => stay_on_screen(D0 | D1 | D2 | D3 | A4) |c| { let f = c.a(6); stay_on_screen(c, f) };
+    0x0043f4 => stay_on_screen(D0 | D1 | D2 | A4) |c| { let f = c.a(6); stay_on_screen(c, f) };
     0x0054e2 => far_from_layer3(ZF) |c| { let o = c.a(6); let v = far_from_layer3(c, o); c.set_d(1, v as u32); c.set_z(!v) };
     0x077e72 => fighter_timers(D0) |c| { let f = c.a(6); fighter_timers(c, f) };
     0x0780a2 => front_fighter(D0 | D1 | A0) front_fighter;
+    0x004176 => face_each_other_2(D0 | D2) face_each_other;
+    0x078132 => fighters_moved(D0 | A6) fighters_moved;
     0x0780fc => face_each_other(D0 | D2) face_each_other;
     0x07813e => moved_since(0) |c| { let o = c.a(6); let v = moved_since(c, o); c.set_d(0, v) };
     0x078180 => gap_to(D0 | D1) |c| { let (a, b) = (c.a(0), c.a(1)); gap_to(c, a, b) };
@@ -52,16 +67,16 @@ entries! {
     0x0c74cc => tile_layout(D4 | D5) |c| { let n = c.dw(4); let a = tile_layout(c, n); c.set_a(3, a) };
 }
 
-fn sx(v: u8) -> u16 {
+pub fn sx(v: u8) -> u16 {
     v as i8 as u16
 }
 /// An address plus a signed word offset.
-fn off(a: u32, by: u16) -> u32 {
+pub fn off(a: u32, by: u16) -> u32 {
     a.wrapping_add(by as i16 as u32)
 }
 
 /// Starts the animation at `a`: its first frame's time and flags.
-fn anim_set(c: &mut Ctx, o: u32, a: u32) {
+pub fn anim_set(c: &mut Ctx, o: u32, a: u32) {
     c.wl(o + ANIM, a);
     let v = c.rw(a);
     c.ww(o + FRAME_TIME, v);
@@ -91,6 +106,41 @@ fn move_by_speed(c: &mut Ctx, o: u32) {
     }
 }
 
+/// The address in entry `n` of a list of offsets from its start.
+pub fn nth(c: &mut Ctx, list: u32, n: u8) -> u32 {
+    let i = sx(n) & 0xff00 | n.wrapping_mul(2) as u16;
+    let at = c.rw(off(list, i));
+    off(list, at)
+}
+
+/// Takes the braking off the speed, then moves.
+pub fn move_faster(c: &mut Ctx, o: u32) {
+    for (speed, brake) in [(SPEED_X, BRAKE_X), (SPEED_Y, BRAKE_Y)] {
+        let v = c.rw(o + speed).wrapping_sub(c.rw(o + brake));
+        c.ww(o + speed, v);
+    }
+    move_by_speed(c, o);
+}
+
+/// Puts an object that has fallen below the floor on it: true.
+fn land(c: &mut Ctx, o: u32) -> bool {
+    let floor = c.rw(FLOOR);
+    let below = (c.rw(o + Y) as i16) < floor as i16;
+    if below { c.ww(o + Y, floor) }
+    below
+}
+
+/// Slides on, slower each time, until the speed would turn around: then it is 0, and the result false.
+fn slide(c: &mut Ctx, o: u32) -> bool {
+    let v = c.rw(o + SPEED_X);
+    let mut w = v.wrapping_sub(c.rw(o + BRAKE_X));
+    if (v ^ w) & 0x8000 != 0 { w = 0 }
+    c.ww(o + SPEED_X, w);
+    let x = c.rl(o + X).wrapping_add((w as i16 as i32 as u32) << 8);
+    c.wl(o + X, x);
+    w != 0
+}
+
 /// How far line scroll moves the floor line an object stands on.
 fn floor_shift(c: &mut Ctx, depth: u16) -> u16 {
     let table = c.rl(LINE_SCROLL);
@@ -114,7 +164,7 @@ fn world_pos(c: &mut Ctx, o: u32) -> (u16, u16, u32) {
 }
 
 /// Marks an object near the screen as shown and puts it on the list of its kind.
-fn list_if_visible(c: &mut Ctx, o: u32) {
+pub fn list_if_visible(c: &mut Ctx, o: u32) {
     if c.rb(o) == 0 { return }
     c.wb(o + SHOWN, 0);
     let (x, y, camera) = world_pos(c, o);
@@ -123,6 +173,9 @@ fn list_if_visible(c: &mut Ctx, o: u32) {
     let y = y.wrapping_sub(c.rw(camera + Y)).wrapping_add(0x40);
     if y > 0x180 { return }
     c.wb(o + SHOWN, 1);
+    list_by_kind(c, o);
+}
+pub fn list_by_kind(c: &mut Ctx, o: u32) {
     match c.rb(o + KIND) {
         4 => list_add(c, o, 0x156a, 0x1546),
         6 => list_add(c, o, 0x1574, 0x1549),
@@ -158,7 +211,7 @@ fn in_reach(c: &mut Ctx, me: u32, it: u32, i: u8) -> bool {
 }
 
 /// How much is taken off damage, 0-7: by health left, and no more than the fight's level allows.
-fn defence_level(c: &mut Ctx, f: u32) {
+pub fn defence_level(c: &mut Ctx, f: u32) {
     if c.rb(G + 0xd68) != 0 || c.rb(G + 0x317) != 0 { return c.ww(f + 0x1d6, 7) }
     let health = c.rw(f + HEALTH) as i16;
     let by_health = if health < 0 { 0 } else { sx(c.rb(0x24_0000 + health.min(0x90) as u32)) };
@@ -168,7 +221,7 @@ fn defence_level(c: &mut Ctx, f: u32) {
 }
 
 /// Keeps a fighter between the screen edges, and whoever they hold with them.
-fn stay_on_screen(c: &mut Ctx, f: u32) {
+pub fn stay_on_screen(c: &mut Ctx, f: u32) {
     if c.rb(f + 0x19d) != 0 { return }
     c.wb(f + AT_WALL, 0);
     if c.rb(f + 0x1f5) != 0 { return }
@@ -180,6 +233,8 @@ fn stay_on_screen(c: &mut Ctx, f: u32) {
         lead = c.rw(f + 0x2aa);
         if c.rb(f + FLIP) == 0 { lead = lead.wrapping_neg() }
     }
+    // Sound commands that start before d3 is used again take it along (`sound_at`).
+    c.set_d(3, lead as u32);
     let x = c.rw(f + X).wrapping_add(lead);
     let (left, right) = (camera.wrapping_add(width), camera.wrapping_add(0x180u16.wrapping_sub(width)));
     for (beyond, edge, wall) in [(left as i16 >= x as i16, left, 1), (right as i16 <= x as i16, right, 2)] {
@@ -196,13 +251,13 @@ fn stay_on_screen(c: &mut Ctx, f: u32) {
 }
 
 /// Further than 80 hex pixels outside the screen, seen from scroll 3.
-fn far_from_layer3(c: &mut Ctx, o: u32) -> bool {
+pub fn far_from_layer3(c: &mut Ctx, o: u32) -> bool {
     let x = c.rw(o + X).wrapping_sub(c.rw(CAMERA3 + X)).wrapping_add(0x80);
     let y = c.rw(o + Y).wrapping_sub(c.rw(CAMERA3 + Y)).wrapping_add(0x80);
     x > 0x280 || y > 0x200
 }
 
-fn count_down(c: &mut Ctx, a: u32) {
+pub fn count_down(c: &mut Ctx, a: u32) {
     let v = c.rb(a);
     if v != 0 { c.wb(a, v - 1) }
 }
@@ -229,7 +284,7 @@ fn fighter_timers(c: &mut Ctx, f: u32) {
 }
 
 /// Who is drawn in front (0 player 1): the higher frame priority, else as it was.
-fn front_fighter(c: &mut Ctx) {
+pub fn front_fighter(c: &mut Ctx) {
     let (front, last) = (G + 0x2f5, G + 0xddf);
     if c.rb(G + 0xd60) != 0 {
         let v = (c.rb(P1 + CHARACTER) != 3) as u8;
@@ -252,12 +307,17 @@ fn front_fighter(c: &mut Ctx) {
 }
 
 /// Which way each fighter should look, unless they are within 18 hex pixels.
-fn face_each_other(c: &mut Ctx) {
+pub fn face_each_other(c: &mut Ctx) {
     let d = c.rw(P2 + X).wrapping_sub(c.rw(P1 + X));
     if d.wrapping_add(0x18) <= 0x30 { return }
     let right = d & 0x8000 == 0;
     c.wb(P1 + FACE_RIGHT, right as u8);
     c.wb(P2 + FACE_RIGHT, !right as u8);
+}
+
+pub fn fighters_moved(c: &mut Ctx) {
+    moved_since(c, P1);
+    moved_since(c, P2);
 }
 
 /// How far an object has come since its position was last noted.
@@ -271,7 +331,7 @@ fn moved_since(c: &mut Ctx, o: u32) -> u32 {
 }
 
 /// The room between fighter `a` and the edge of `b`, not below 0.
-fn gap_to(c: &mut Ctx, a: u32, b: u32) {
+pub fn gap_to(c: &mut Ctx, a: u32, b: u32) {
     let d = c.rw(b + X).wrapping_sub(c.rw(a + X)) as i16;
     let gap = (d.unsigned_abs()).wrapping_sub(c.rw(b + WIDTH)) as i16;
     c.ww(a + GAP, gap.max(0) as u16);
@@ -308,18 +368,31 @@ fn shadow_follow(c: &mut Ctx, o: u32, f: u32) {
 /// none; list `list` has them, of 1 << `shift` bytes. Address in register a`reg`, d0 and Z tell
 /// if there is one.
 fn box_entry(c: &mut Ctx, o: u32, field: u32, list: u32, shift: u32, reg: usize) {
+    let b = box_at(c, o, field, list, shift);
+    let frame = c.rl(o + ANIM);
+    c.set_a(reg, b.unwrap_or(frame));
+    c.set_d(0, if b.is_some() { 1 } else { c.d(0) & !0xff });
+    c.set_z(b.is_none());
+}
+fn box_at(c: &mut Ctx, o: u32, field: u32, list: u32, shift: u32) -> Option<u32> {
     let frame = c.rl(o + ANIM);
     let n = c.rb(frame + field);
-    if n == 0 {
-        c.set_a(reg, frame);
-        c.set_d(0, c.d(0) & !0xff);
-    } else {
-        let boxes = c.rl(o + BOXES);
-        let at = c.rw(boxes + list);
-        c.set_a(reg, off(off(boxes, at), sx(n) << shift));
-        c.set_d(0, 1);
-    }
-    c.set_z(n == 0);
+    if n == 0 { return None }
+    let boxes = c.rl(o + BOXES);
+    let at = c.rw(boxes + list);
+    Some(off(off(boxes, at), sx(n) << shift))
+}
+
+/// How deep the two fighters stand in each other sideways, if their push boxes touch.
+pub fn push_depth(c: &mut Ctx) -> Option<u16> {
+    // The upper half may go into a sound command later (`fighters_frame`).
+    c.set_d(1, 8);
+    let b1 = box_at(c, P1, 0xd, 8, 2)?;
+    if c.rb(P2) == 0 { return None }
+    let b2 = box_at(c, P2, 0xd, 8, 2)?;
+    let x = sx(c.rb(b1));
+    let (hit, dx, _) = overlap(c, (P1, b1, x), (P2, b2));
+    hit.then_some(dx)
 }
 
 /// Registers of `overlap`: box a3 of object a6 against box a4 of a2. d4 and Z: they touch; d2, d3: how deep.

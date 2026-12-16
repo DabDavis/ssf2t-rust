@@ -16,6 +16,12 @@ entries! {
         let (colour, who) = (c.d(2) as u8, c.d(3) as u8);
         portrait_palette(c, 0x90_0020, 0x3_6cfe, colour, who);
     };
+    0x00b92a => palette_row(D0 | D3) |c| {
+        let (to, from) = (c.a(0), c.a(1));
+        colours(c, to, from, 16);
+        c.set_a(0, to + 0x20);
+        c.set_a(1, from + 0x20);
+    };
     0x0cd664 => map_blocks(D0 | D1 | A2) |c| {
         let (to, list, n) = (c.a(0), c.a(1), c.dw(0) as u32 + 1);
         map_blocks(c, to, list, n);
@@ -57,7 +63,11 @@ fn map_blocks(c: &mut Ctx, to: u32, list: u32, n: u32) {
 /// the tables at `from`. The rows keep the brightness they have.
 fn portrait_palette(c: &mut Ctx, to: u32, from: u32, colour: u8, who: u8) {
     let from = from + if colour < 10 { 0x80 * colour as u32 + 0x500 * who as u32 } else { 0x5000 };
-    for i in 0..0x80 {
+    colours(c, to, from, 0x80);
+}
+/// Copies colours, but for the brightness.
+fn colours(c: &mut Ctx, to: u32, from: u32, n: u32) {
+    for i in 0..n {
         let v = c.rw(to + 2 * i) & 0xf000 | c.rw(from + 2 * i);
         c.ww(to + 2 * i, v);
     }

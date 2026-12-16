@@ -1,16 +1,16 @@
 //! Super Turbo in a window. No sound yet.
 //! Usage: play [ROM_PREFIX] [GFX]   (default build/ssf2xjr1 and build/gfx.bin)
 //! Player 1: arrows, A S D punches, Z X C kicks, 1 start, 5 coin. Player 2: IJKL, T Y U, B N M, 2, 6. Or controllers.
-//! F2 test switch, 9 service coin, P pause, Tab fast, F11 full screen, Esc quit.
+//! F2 test switch, F4 the original's code alone or with the rewrites, 9 service coin, P pause, Tab fast, F11 full screen, Esc quit.
 //! Settings and scores are kept in ROM_PREFIX.eeprom. STATS=SECONDS prints the frame rate and quits.
 mod gpu;
 mod input;
 
 use gpu::Gpu;
 use input::Inputs;
-use m68k::Cpu;
 use ssf2t::board::{Board, LINES};
 use ssf2t::video::Video;
+use ssf2t_port::game::Game;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
@@ -20,6 +20,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
+const TITLE: &str = "Super Street Fighter II Turbo";
 const FRAME: f64 = LINES as f64 * 64e-6;
 
 fn rate(w: &Window) -> u32 {
@@ -27,8 +28,7 @@ fn rate(w: &Window) -> u32 {
 }
 
 struct App {
-    board: Board,
-    cpu: Cpu,
+    game: Game,
     inputs: Inputs,
     window: Option<(Arc<Window>, Gpu)>,
     /// When the next frame is due, if the display does not set the pace.
@@ -48,10 +48,10 @@ impl App {
     /// Runs to the next vertical blank.
     fn frame(&mut self) -> Result<(), String> {
         let t = Instant::now();
-        self.board.inputs = self.inputs.words();
-        let done = self.board.video.as_ref().unwrap().frames + 1;
-        while self.board.video.as_ref().unwrap().frames < done {
-            self.board.step(&mut self.cpu).map_err(|e| format!("the game stopped at {:06X}: {e:?}", self.cpu.pc))?;
+        self.game.b.inputs = self.inputs.words();
+        let done = self.game.b.video.as_ref().unwrap().frames + 1;
+        while self.game.b.video.as_ref().unwrap().frames < done {
+            self.game.step().map_err(|e| format!("the game stopped at {:06X}: {e:?}", self.game.c.pc))?;
         }
         self.count.1 += 1;
         self.count.2 += t.elapsed();
@@ -88,7 +88,7 @@ impl App {
         for _ in 0..runs { self.frame()? }
         if runs > 0 || self.paused {
             if let Some((_, g)) = &mut self.window {
-                if g.show(&self.board.video.as_ref().unwrap().frame) { self.count.0 += 1 } else { std::thread::sleep(step) }
+                if g.show(&self.game.b.video.as_ref().unwrap().frame) { self.count.0 += 1 } else { std::thread::sleep(step) }
             }
         }
         Ok(())
@@ -98,7 +98,7 @@ impl App {
 impl ApplicationHandler for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.window.is_some() { return }
-        let attrs = Window::default_attributes().with_title("Super Street Fighter II Turbo").with_inner_size(LogicalSize::new(896, 672));
+        let attrs = Window::default_attributes().with_title(TITLE).with_inner_size(LogicalSize::new(896, 672));
         let made = el.create_window(attrs).map_err(|e| e.to_string()).map(Arc::new).and_then(|w| Ok((w.clone(), Gpu::new(w)?)));
         match made {
             Ok(w) => {
@@ -132,6 +132,10 @@ impl ApplicationHandler for App {
                     match k {
                         KeyCode::Escape => el.exit(),
                         KeyCode::KeyP => self.paused = !self.paused,
+                        KeyCode::F4 => {
+                            self.game.rewrites = !self.game.rewrites;
+                            window.set_title(if self.game.rewrites { TITLE } else { "Super Street Fighter II Turbo (original code)" });
+                        }
                         KeyCode::F11 => window.set_fullscreen(window.fullscreen().is_none().then_some(Fullscreen::Borderless(None))),
                         _ => {}
                     }
@@ -164,15 +168,13 @@ fn main() {
     if let Ok(v) = std::fs::read(&save) {
         for (w, b) in board.eeprom.words.iter_mut().zip(v.chunks_exact(2)) { *w = u16::from_be_bytes([b[0], b[1]]) }
     }
-    let mut cpu = Cpu::new();
-    cpu.reset(&mut board);
     let now = Instant::now();
     let stats = std::env::var("STATS").ok().and_then(|s| s.parse().ok());
-    let mut app = App { board, cpu, inputs: Inputs::new(), window: None, due: now, paused: false, hz: 0, save, stats, began: now, count: Default::default(), error: None };
+    let mut app = App { game: Game::new(board), inputs: Inputs::new(), window: None, due: now, paused: false, hz: 0, save, stats, began: now, count: Default::default(), error: None };
     let el = EventLoop::new().unwrap_or_else(|e| die(e.to_string()));
     el.set_control_flow(ControlFlow::Wait);
     let ran = el.run_app(&mut app);
-    let bytes: Vec<u8> = app.board.eeprom.words.iter().flat_map(|w| w.to_be_bytes()).collect();
+    let bytes: Vec<u8> = app.game.b.eeprom.words.iter().flat_map(|w| w.to_be_bytes()).collect();
     if let Err(e) = std::fs::write(&app.save, bytes) { eprintln!("{}: {e}", app.save) }
     if app.stats.is_some() {
         let (shown, frames, busy) = app.count;

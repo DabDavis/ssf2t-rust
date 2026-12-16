@@ -1,11 +1,11 @@
 //! Runs the rewrites of port/src against the originals while the bot plays.
-//! Usage: natcheck ROM_PREFIX SECONDS [SEED...] [only=NAME,NAME] [swap | fuzz]   (a seed ending in "v": two players)
+//! Usage: natcheck ROM_PREFIX SECONDS [SEED...] [only=NAME,NAME] [swap [noise=HEX] | fuzz]   (a seed ending in "v": two players)
 //! Each time the game enters a rewritten function, the original is run to its return, its
 //! effects are noted and taken back, and the rewrite is run from the same state. Registers,
 //! memory and hardware accesses must agree; the game then goes on as if nothing had happened.
 //! swap: the rewrite's effects are kept instead (for the time the original takes, if no interrupt
 //! comes in it), with noise in the registers the original leaves rubbish in, and every picture is compared
-//! with an untouched run's.
+//! with an untouched run's. noise= limits that to some registers (bits as in lib.rs; 20000: the flags).
 //! fuzz: each call is also tried with some of the memory it reads changed, to get into branches
 //! that play does not reach. The addresses of the original's instructions that ran go to build/cov.txt.
 use m68k::Cpu;
@@ -13,6 +13,10 @@ use ssf2t::board::{Board, Journal, LINES};
 use ssf2t::bot::Bot;
 use ssf2t_port::{all, vars::{obj, G, SCRATCH, TEXT, TILES_LEFT}, Ctx, Entry, BYTE_D2, BYTE_D3, ZF};
 use ssf2t::video::Video;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+const FLAGS: u32 = 0x2_0000;
+static NOISE: AtomicU32 = AtomicU32::new(!0);
 
 #[derive(Clone, Default)]
 struct Tally {
@@ -168,13 +172,13 @@ fn check(m: &mut Machine, e: &Entry, t: &mut Tally, keep: bool, noise: &mut u32,
     (e.run)(&mut Ctx { c: &mut m.c, b: &mut m.b, lost: false });
     let want = regs(&r.end);
     for i in 0..15 {
-        if e.junk >> i & 1 != 0 && want[i] != was[i] {
+        if e.junk & NOISE.load(Relaxed) & 1 << i != 0 && want[i] != was[i] {
             let v = next(noise);
             if i < 8 { m.c.d[i] = v } else { m.c.a[i - 8] = v }
         }
     }
     let z = if e.junk & ZF != 0 { m68k::Z } else { 0 };
-    m.c.sr = m.c.sr & (z | 0xffe0) | *noise as u16 >> 5 & 0x1f & !z;
+    if NOISE.load(Relaxed) & FLAGS != 0 { m.c.sr = m.c.sr & (z | 0xffe0) | *noise as u16 >> 5 & 0x1f & !z }
     m.c.a[7] = m.c.a[7].wrapping_add(4);
     m.c.pc = r.ret;
     m.c.cycles = r.end.cycles;
@@ -398,6 +402,13 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
 fn main() {
     let mut a: Vec<String> = std::env::args().skip(1).collect();
     let mut only = None;
+    a.retain(|s| match s.strip_prefix("noise=") {
+        Some(n) => {
+            NOISE.store(u32::from_str_radix(n, 16).expect("hex"), Relaxed);
+            false
+        }
+        None => true,
+    });
     let (mut swap, mut fuzz) = (false, false);
     a.retain(|s| match s.strip_prefix("only=") {
         Some(n) => {

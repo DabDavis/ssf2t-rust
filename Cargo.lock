@@ -1341,6 +1341,7 @@ dependencies = [
  "m68k",
  "pollster",
  "ssf2t",
+ "ssf2t-port",
  "wgpu",
  "winit",
 ]

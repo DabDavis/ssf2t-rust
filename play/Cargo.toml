@@ -8,6 +8,7 @@ description = "Super Turbo in a window, drawn with wgpu"
 [dependencies]
 m68k = { workspace = true }
 ssf2t = { workspace = true }
+ssf2t-port = { path = "../port" }
 wgpu = "31"
 winit = "0.30"
 pollster = "0.4"

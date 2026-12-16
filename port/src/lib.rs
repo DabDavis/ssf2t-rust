@@ -4,10 +4,16 @@
 use ssf2t::board::Board;
 use m68k::{Bus, Cpu};
 
+pub mod game;
 mod hud;
 mod input;
 mod object;
 mod palette;
+mod camera;
+mod fighter;
+mod map;
+mod pool;
+mod sound;
 mod sprite;
 pub mod vars;
 
@@ -48,6 +54,11 @@ impl Ctx<'_> {
     }
     pub fn code_l(&mut self, a: u32) -> u32 {
         (self.code_w(a) as u32) << 16 | self.code_w(a + 2) as u32
+    }
+
+    /// A byte of such a table.
+    pub fn code_b(&mut self, a: u32) -> u8 {
+        self.code_w(a & !1).to_be_bytes()[a as usize & 1]
     }
 
     // The original's registers, for the entries that tie a rewrite to it.
@@ -91,6 +102,11 @@ impl Ctx<'_> {
 /// An address kept as a word.
 pub fn near(a: u16) -> u32 {
     a as i16 as u32 & 0xff_ffff
+}
+
+/// A RAM address as the original has it in a register.
+pub fn wide(a: u32) -> u32 {
+    a as u16 as i16 as u32
 }
 
 /// Where originals called from a rewrite return to; no code there.
@@ -148,7 +164,7 @@ macro_rules! entries {
 use entries;
 
 pub fn all() -> impl Iterator<Item = &'static Entry> {
-    [hud::ENTRIES, input::ENTRIES, object::ENTRIES, palette::ENTRIES, sprite::ENTRIES].into_iter().flatten()
+    [hud::ENTRIES, input::ENTRIES, object::ENTRIES, palette::ENTRIES, sprite::ENTRIES, camera::ENTRIES, fighter::ENTRIES, map::ENTRIES, pool::ENTRIES, sound::ENTRIES].into_iter().flatten()
 }
 
 /// The rewrite of the function at `at`.

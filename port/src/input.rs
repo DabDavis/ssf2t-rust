@@ -95,7 +95,7 @@ pub fn random(c: &mut Ctx) -> u8 {
 }
 
 /// The map cell of scroll 3 that shows world position `x`, `y` (y upwards).
-fn layer3_cell(x: u16, y: u16) -> u32 {
+pub fn layer3_cell(x: u16, y: u16) -> u32 {
     let down = !y;
     let at = (x & 0x7e0) + ((down & 0x700) << 3) + ((down & 0xe0) >> 3);
     0x90_8000 + at as u32

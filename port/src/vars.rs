@@ -22,6 +22,8 @@ pub const HUD_DIRTY: u32 = G + 0x2c7;
 pub const OBJ_BANK_READY: u32 = G + 0x2c8;
 pub const LINE_SCROLL: u32 = G + 0x2ca;
 pub const RND: u32 = G + 0x2d0;
+/// No player: attract mode.
+pub const DEMO: u32 = G + 0x2e6;
 pub const DEBUG: u32 = G + 0x2e3;
 /// Bits 0, 1: coin counters; 2, 3: coin locks.
 pub const COIN_OUT: u32 = G + 0x2e7;
@@ -47,6 +49,21 @@ pub const CAMERA1: u32 = G + 0xe4e;
 pub const CAMERA2: u32 = G + 0xece;
 pub const CAMERA3: u32 = G + 0xf4e;
 
+/// The stage, 0-F.
+pub const STAGE: u32 = G + 0xc4e;
+/// Where camera 2 may go: left, right, bottom, top.
+pub const CAMERA_LEFT: u32 = G + 0xc54;
+pub const CAMERA_RIGHT: u32 = G + 0xc56;
+pub const CAMERA_BOTTOM: u32 = G + 0xc58;
+pub const CAMERA_TOP: u32 = G + 0xc5a;
+pub const FLOOR: u32 = G + 0xc5c;
+/// Set while one fighter has hold of the other.
+pub const HOLD: u32 = G + 0xdde;
+/// The fighters in the order they were run in; while there is a hold, HOLD_ORDER.
+pub const ORDER: u32 = G - 0x571a;
+pub const HOLD_ORDER: u32 = G - 0x571e;
+pub const PUSHED: u32 = G - 0x5678;
+pub const TEXT_PRIORITY: u32 = G - 0x759c;
 pub const HISCORE_NAME: u32 = G + 0x56a6;
 pub const HISCORE: u32 = G + 0x571a;
 pub const SPEED_SKIP: u32 = G + 0x61ca;
@@ -60,7 +77,7 @@ pub const Y_MASK: u32 = G - 0x56d4;
 /// Where the last two boxes compared were: x and y of the first, of the second.
 pub const BOX_AT: u32 = G - 0x56fc;
 /// Places the original only uses within one call; rewrites have no need of them.
-pub const SCRATCH: [(u32, u32); 3] = [(G - 0x56e0, G - 0x56d4), (G - 0x56d2, G - 0x56ce), (G - 0x56c0, G - 0x56bc)];
+pub const SCRATCH: [(u32, u32); 5] = [(G - 0x56e6, G - 0x56e2), (G - 0x759a, G - 0x7586), (G - 0x56e0, G - 0x56d4), (G - 0x56d2, G - 0x56ce), (G - 0x56c0, G - 0x56bc)];
 pub const SOUND_HEAD: u32 = G - 0x7586;
 pub const SOUND_TAIL: u32 = G - 0x7584;
 pub const SOUND_QUEUE: u32 = G - 0x7582;
@@ -96,6 +113,8 @@ pub mod obj {
     pub const KIND: u32 = 0x22;
     /// 0 scroll 2, 2 scroll 1, 4 scroll 3, 80 up: fixed to the screen.
     pub const LAYER: u32 = 0x25;
+    /// Whose it is: 0 player 1.
+    pub const PLAYER: u32 = 0x46;
     pub const HEALTH: u32 = 0x2a;
     pub const PRIORITY: u32 = 0x50;
     /// Moves the picture sideways, not the object.
@@ -105,23 +124,40 @@ pub mod obj {
     pub const BOXES: u32 = 0x34;
     pub const SPEED_X: u32 = 0x3c;
     pub const SPEED_Y: u32 = 0x3e;
+    /// Taken off the speeds at each step.
+    pub const BRAKE_X: u32 = 0x40;
+    pub const BRAKE_Y: u32 = 0x42;
     pub const WORLD_X: u32 = 0x44;
+    /// Fighters only: how good the computer plays, 0 up.
+    pub const LEVEL: u32 = 0x58;
     /// Fighters only, from here on. 1 at the left screen edge, 2 at the right.
     pub const AT_WALL: u32 = 0x48;
     pub const THROWING: u32 = 0x63;
     pub const SHAKES: u32 = 0x5a;
     /// Distance to the opponent less both widths.
     pub const GAP: u32 = 0x182;
+    pub const AIR: u32 = 0x181;
+    /// How far it moved in this frame, 16.16.
+    pub const MOVED_X: u32 = 0x1c4;
     pub const HEALTH_SHOWN: u32 = 0x1bc;
     pub const WIDTH: u32 = 0x1c2;
     pub const FACE_RIGHT: u32 = 0x1be;
     pub const METER_SHOWN: u32 = 0x2b3;
     pub const METER: u32 = 0x2b4;
+    /// In a super move.
+    pub const SUPER: u32 = 0x2b5;
     /// State and counters of the SUPER lettering.
     pub const SUPER_TEXT: u32 = 0x2b9;
     pub const PLAYER2: u32 = 0x381;
+    /// 0: the computer plays it.
+    pub const HUMAN: u32 = 0x38e;
     pub const WINS: u32 = 0x390;
+    /// Stick (0-3: right, left, down, up) and buttons (4-6 punches, 8-10 kicks), now and last time.
+    pub const INPUT: u32 = 0x392;
+    pub const INPUT_LAST: u32 = 0x394;
     pub const CHARACTER: u32 = 0x391;
+    /// Table number 10 is used in place of the character's.
+    pub const OLD: u32 = 0x3bd;
     /// The other fighter (low word of its address).
     pub const OTHER: u32 = 0x39e;
 }

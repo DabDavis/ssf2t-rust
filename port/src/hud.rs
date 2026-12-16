@@ -1,12 +1,14 @@
 //! Health bars, super meters and the rest of what stands still on the screen. The HUD has
 //! places of its own at the end of the object list; each is written to the list and to the
 //! copy that is put back every frame.
-use super::{input::hud_changed, vars::*, *};
+use super::{input::hud_changed, object::off, vars::*, *};
 
 entries! {
     0x001d66 => hud_upload(D0 | D7 | A0 | A1) hud_upload;
     0x006660 => screen_pos(0) |c| { let p = screen_pos(c.dw(5), c.dw(6)); c.set_d(5, p); c.set_dw(6, p as u16) };
     0x00666e => screen_pos_front(0) |c| { let p = screen_pos(c.dw(5) | 0xe000, c.dw(6)); c.set_d(5, p); c.set_dw(6, p as u16) };
+    0x006ea4 => hud_text(D1 | D2 | A0 | A1) |c| { let n = c.dw(0); c.ww(TEXT_PRIORITY, 0); hud_text(c, n) };
+    0x006ea8 => hud_text_in_front(D1 | D2 | A0 | A1) |c| { let n = c.dw(0); hud_text(c, n) };
     0x00ff4a => hiscore_name(D0 | D5 | D6 | A0 | A1) hiscore_name;
     0x00ffce => win_marks(D0 | D5 | D6 | A0 | A1) win_marks;
     0x010026 => win_mark(D5 | D6 | A0) |c| { let (x, y, at) = (c.dw(5), c.dw(6), c.a(0) - HUD_LIST); win_mark(c, x, y, at) };
@@ -67,6 +69,44 @@ fn put(c: &mut Ctx, at: u32, pos: u32, tile: u16, attr: u16) {
         c.ww(a + 4, tile);
         c.ww(a + 6, attr);
     }
+}
+
+/// Writes text `n` to its places in the HUD, or removes it (bit 7). Texts are lines of x, y,
+/// attributes and tiles, to FFFF or, at the end, 0.
+fn hud_text(c: &mut Ctx, n: u16) {
+    const TEXTS: u32 = 0x1_c5e0;
+    let erase = n & 0x80 != 0;
+    let i = n & 0xff00 | n << 1 & 0xff;
+    let mut from = off(TEXTS, c.rw(off(TEXTS, i)));
+    let mut next = |c: &mut Ctx| {
+        from += 2;
+        c.rw(from - 2)
+    };
+    let mut at = next(c) as u32;
+    'line: loop {
+        let (x, y, attr) = (next(c), next(c), next(c));
+        let mut x = x.wrapping_add(0x40) | c.rw(OBJ_PRIORITY);
+        let priority = c.rw(TEXT_PRIORITY);
+        if priority != 0 { x = x & 0x1fff | priority }
+        let mut pos = (x as u32) << 16 | (y ^ 0xff).wrapping_add(1) as u32;
+        loop {
+            match next(c) {
+                0 => break 'line,
+                0xffff => continue 'line,
+                tile if !erase => put(c, at, pos, tile, attr),
+                _ => {
+                    let x = c.rw(OBJ_PRIORITY) as u32;
+                    put(c, at, x << 16, 0, 0);
+                }
+            }
+            at += 8;
+            pos = pos.wrapping_add(0x10_0000);
+        }
+    }
+    c.ww(TEXT_PRIORITY, 0);
+    // Callers put the next number only into the low byte.
+    c.set_d(0, 0);
+    hud_changed(c);
 }
 
 /// Three letters for who holds the high score: a player who has passed it, else its owner.

@@ -11,7 +11,7 @@
 use m68k::Cpu;
 use ssf2t::board::{Board, Journal, LINES};
 use ssf2t::bot::Bot;
-use ssf2t_port::{all, vars::{obj, G, SCRATCH, TEXT, TILES_LEFT}, Ctx, Entry, BYTE_D2, BYTE_D3, ZF};
+use ssf2t_port::{all, vars::{obj, G, SCRATCH, SOUND_QUEUE, TEXT, TILES_LEFT}, Ctx, Entry, BYTE_D2, BYTE_D3, ZF};
 use ssf2t::{sound::Sound, video::Video};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -110,7 +110,7 @@ fn compare(m: &mut Machine, e: &Entry, mut cov: Option<&mut Vec<u32>>, known: Op
     if !back { return Outcome { lost: true, errs: vec![], orig, end, ret } }
     let before = m.c.clone();
     m.b.journal = Some(Journal { replay: Some(orig.seen.clone().into_iter()), ..Default::default() });
-    let mut x = Ctx { c: &mut m.c, b: &mut m.b, lost: false };
+    let mut x = Ctx { c: &mut m.c, b: &mut m.b, lost: false, deep: false };
     (e.run)(&mut x);
     let lost = x.lost;
     let mut errs = vec![];
@@ -170,7 +170,7 @@ fn check(m: &mut Machine, e: &Entry, t: &mut Tally, keep: bool, noise: &mut u32,
     if !keep || !m.b.quiet_until(r.end.cycles) || !r.orig.seen.is_empty() || !r.orig.out.is_empty() { return }
     t.kept += 1;
     let was = regs(&m.c);
-    (e.run)(&mut Ctx { c: &mut m.c, b: &mut m.b, lost: false });
+    (e.run)(&mut Ctx { c: &mut m.c, b: &mut m.b, lost: false, deep: true });
     let want = regs(&r.end);
     for i in 0..15 {
         if e.junk & NOISE.load(Relaxed) & 1 << i != 0 && want[i] != was[i] {
@@ -340,6 +340,8 @@ struct Report {
     tally: Vec<Tally>,
     frames: u64,
     differ: Option<u64>,
+    /// Where memory differed then, and since which frame.
+    ram: String,
     /// Writes to the sound chip compared, and how many were not the same.
     sound: (usize, usize),
     cov: Vec<u32>,
@@ -381,13 +383,30 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
     // What went to the sound chip and has not been compared yet, for each register.
     let mut chip: Vec<[VecDeque<u16>; 2]> = vec![Default::default(); 256];
     let mut sound = (0, 0);
+    // Since which frame each word of memory outside of the stacks has differed from the plain run's.
+    let mut since = vec![0; if swap { 0x8000 } else { 0 }];
+    let mut ram = String::new();
     while frame < frames {
         if m.b.frame() != frame {
             frame = m.b.frame();
             if let Some((p, pb)) = &mut plain {
                 while p.b.frame() != frame { p.b.step(&mut p.c).unwrap() }
+                for (i, at) in since.iter_mut().enumerate().take(0x7f00).skip(0x900) {
+                    let a = 0xff_0000 + 2 * i as u32;
+                    let same = m.b.peek(a) == p.b.peek(a) || (SOUND_QUEUE..SOUND_QUEUE + 0x1000).contains(&a) || SCRATCH.iter().any(|&(x, y)| (x..y).contains(&a));
+                    if same { *at = 0 } else if *at == 0 { *at = frame }
+                }
                 if p.b.video.as_ref().unwrap().frame != m.b.video.as_ref().unwrap().frame {
                     differ = Some(frame);
+                    let mut first: Vec<_> = since.iter().enumerate().filter(|x| *x.1 > 0).map(|(i, &f)| (f, 0xff_0000 + 2 * i as u32)).collect();
+                    first.sort();
+                    let v: Vec<_> = first.iter().take(24).map(|&(f, a)| format!("{f}: [{a:06X}] {:04X}, plain {:04X}", m.b.peek(a), p.b.peek(a))).collect();
+                    let mut v = v;
+                    for a in (0x70_0000..0x71_0000).chain(0x90_0000..0x93_0000).step_by(2) {
+                        let (x, y) = (m.b.peek(a), p.b.peek(a));
+                        if x != y && v.len() < 48 { v.push(format!("[{a:06X}] {x:04X}, plain {y:04X}")) }
+                    }
+                    ram = v.join("; ");
                     break;
                 }
                 p.b.inputs = pb.inputs(frame);
@@ -419,7 +438,7 @@ fn run(prefix: &str, seconds: f64, seed: &str, entries: &[&'static Entry], swap:
             }
         }
     }
-    Report { tally, frames: frame, differ, sound, cov }
+    Report { tally, frames: frame, differ, ram, sound, cov }
 }
 
 fn main() {
@@ -472,7 +491,7 @@ fn main() {
         }
         if swap {
             match r.differ {
-                Some(f) => println!("seed {s}: picture {f} differs from the plain run"),
+                Some(f) => println!("seed {s}: picture {f} differs from the plain run; memory since {}", r.ram),
                 None => println!("seed {s}: {} pictures the same as in the plain run", r.frames),
             }
             if r.sound.0 > 0 { println!("seed {s}: {} writes to the sound chip, {} not the same", r.sound.0, r.sound.1) }

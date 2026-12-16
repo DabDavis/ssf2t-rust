@@ -43,7 +43,8 @@ rewrites and originals can be mixed freely.
 | palette.rs | fades, map blocks |
 | pool.rs | the objects: where they come from, and calling the function of each |
 | fighter.rs | the fighters' turn in a frame, pushing apart, blocking, the computer's choices |
-| moves.rs | standing, walking, crouching, jumping, blocking, being hit, dizzy and knocked out, the end of a round |
+| moves.rs | standing, walking, crouching, jumping, blocking, whether a hit came, knocked out, the end of a round |
+| hurt.rs | hit and thrown: staggering, flying, lying, getting up, dizzy |
 | cpu.rs | the computer's fighter: the same states, and the scripts it follows |
 | camera.rs | the cameras, the leaning floors |
 | map.rs | pictures in the scroll layers |
@@ -63,8 +64,9 @@ in "v" is a two-player run.
   nowhere) still give some differences, so these are printed but do not count as failures. `tools/fn.py -c` in sft2-decomp
   lists what is still not reached.
 
-Passed 2026-12-16: 243 rewrites, no difference in play (seeds 3, 5v, 6, 8v; 11 were not reached); 17,889 pictures and 407,236 writes to the
-sound chip the same with the rewrites in place (100 s each of seeds 3, 5v, 6).
+Passed 2026-12-16: 253 rewrites, no difference in play; 35,778 pictures and 811,810 writes to the
+sound chip the same with the rewrites in place (100 s each of seeds 3, 5v, 6, 11, 12v, 13). If a picture differs, the memory that does is listed, with
+the frame since which it has.
 
 `target/release/soak build/ssf2xjr1 SECONDS [SEED]` runs the game on the rewrites as `play` does, next to the original
 alone. They drift apart, as a rewrite takes no time; this is to find crashes. `SHOTS=N` writes every Nth picture of both to build/.
@@ -75,6 +77,9 @@ found, the rewrite leaves the same value, with a comment.
 
 Tables read relative to the program counter are encrypted with the code; the same table read through an address
 register is not.
+
+Some winning poses (0B14B6) are picked by a bit of a register of which only the lower half was set; the upper is 0 in the
+original, so the rewrites clear it first.
 
 In two places (031C08, 036CC8: portrait palettes) the original uses a whole register of which its callers set only the low byte, and
 counts on the drawing code to have left the rest zero. The rewrites take the byte.

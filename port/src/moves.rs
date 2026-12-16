@@ -1,6 +1,6 @@
 //! What a fighter does: standing, walking, crouching, jumping, blocking, being hit and knocked out. `DOING` says which, and
 //! STEP how far it is. Attacks and special moves are the characters' own, and still the original's.
-use super::{fighter::*, input::random, object::*, pool::object_new, sound::*, vars::{obj::*, *}, *};
+use super::{fighter::*, hurt::{hurt, thrown}, input::random, object::*, pool::object_new, sound::*, vars::{obj::*, *}, *};
 
 /// Sounds take the upper half of d1 and all of d3 along, so those are compared in play by the sound commands.
 const JUNK: u32 = D0 | D1 | D2 | D3 | D4 | D5 | D6 | D7 | A0 | A1 | A2 | A3 | A4 | A6;
@@ -34,7 +34,7 @@ entries! {
     0x079432 => voice_hurt(D1) f!(voice_hurt);
     0x079ae4 => over(JUNK) f!(over);
     0x07a290 => knocked_out(JUNK) f!(knocked_out);
-    0x07a2ac => voice_out(D0 | A0) f!(voice_out);
+    0x07a2ac => voice_out(D0 | A0) |c| { let f = c.a(6); voice_out(c, f, false) };
     0x07a88e => fly(JUNK) f!(fly);
     0x07ac78 => hurt_check(JUNK) f!(hurt_check);
     0x07ad94 => lead_settle(D0) f!(lead_settle);
@@ -112,10 +112,10 @@ fn own(c: &mut Ctx, f: u32, table: u32) -> bool {
     c.call(at);
     c.c.sr & m68k::Z == 0
 }
-fn attack_standing(c: &mut Ctx, f: u32) -> bool {
+pub fn attack_standing(c: &mut Ctx, f: u32) -> bool {
     own(c, f, 0x7_b15e)
 }
-fn attack_crouching(c: &mut Ctx, f: u32) -> bool {
+pub fn attack_crouching(c: &mut Ctx, f: u32) -> bool {
     own(c, f, 0x7_b206)
 }
 fn stick(c: &mut Ctx, f: u32) -> u16 {
@@ -262,7 +262,7 @@ pub fn fighter_extra(c: &mut Ctx, f: u32) {
 }
 
 /// Dust where a fighter falls.
-fn dust(c: &mut Ctx, f: u32) {
+pub fn dust(c: &mut Ctx, f: u32) {
     let Some(o) = object_new(c) else { return };
     c.wb(o, 1);
     c.wb(o + TYPE, 0x35);
@@ -319,6 +319,8 @@ fn alive(c: &mut Ctx, f: u32) {
         BLOCK => block(c, f),
         ATTACK => attack(c, f),
         WON | LOST => over(c, f),
+        HURT => hurt(c, f),
+        THROWN => thrown(c, f),
         n => {
             let at = c.code_w(0x7_82e8 + n as u32);
             c.set_a(6, wide(f));
@@ -367,14 +369,14 @@ fn stand(c: &mut Ctx, f: u32) {
 }
 
 /// Above the floor (28 hex); one below it is put on it.
-fn in_air(c: &mut Ctx, f: u32) -> bool {
+pub fn in_air(c: &mut Ctx, f: u32) -> bool {
     let v = c.rw(f + Y) > 0x28;
     if !v { c.ww(f + Y, 0x28) }
     v
 }
 
 /// What comes after a move: standing, or at once the special move whose motion was made meanwhile.
-fn to_stand(c: &mut Ctx, f: u32) {
+pub fn to_stand(c: &mut Ctx, f: u32) {
     cancels_clear(c, f);
     c.ww(f + SHIFT_X, 0);
     if !human(c, f) {
@@ -393,7 +395,7 @@ fn to_stand(c: &mut Ctx, f: u32) {
     if hit_before(c, f) { return special(c, f) }
     stand(c, f);
 }
-fn to_crouch(c: &mut Ctx, f: u32) {
+pub fn to_crouch(c: &mut Ctx, f: u32) {
     cancels_clear(c, f);
     if !human(c, f) {
         announce(c, f);
@@ -411,7 +413,7 @@ fn to_crouch(c: &mut Ctx, f: u32) {
     crouch(c, f);
 }
 /// 16C: it was being hit until now. A special move started right then is a reversal.
-fn hit_before(c: &mut Ctx, f: u32) -> bool {
+pub fn hit_before(c: &mut Ctx, f: u32) -> bool {
     if c.rb(f + 0x16c) == 0 { return false }
     c.wb(f + 0x16c, 0);
     announce(c, f);
@@ -431,7 +433,7 @@ pub fn cancels_clear(c: &mut Ctx, f: u32) {
 }
 
 /// Leaves a text for the opponent (291, 292: which): hits in a row (1F4), or what 2C2 stands for at a knockout.
-fn announce(c: &mut Ctx, f: u32) {
+pub fn announce(c: &mut Ctx, f: u32) {
     let it = other(c, f);
     let hits = c.rb(f + 0x1f4);
     if hits != 0 {
@@ -474,7 +476,7 @@ fn crouch(c: &mut Ctx, f: u32) {
     }
 }
 
-fn jump(c: &mut Ctx, f: u32) {
+pub fn jump(c: &mut Ctx, f: u32) {
     match c.rb(f + STEP) {
         // Leaving the ground.
         0 => {
@@ -670,7 +672,7 @@ fn attack(c: &mut Ctx, f: u32) {
     c.call(at);
 }
 /// A special move.
-fn special(c: &mut Ctx, f: u32) {
+pub fn special(c: &mut Ctx, f: u32) {
     cancels_clear(c, f);
     c.wb(f + 0x280, 0);
     let n = who(c, f);
@@ -680,7 +682,7 @@ fn special(c: &mut Ctx, f: u32) {
     c.call(at);
 }
 
-fn round_over(c: &mut Ctx, f: u32) {
+pub fn round_over(c: &mut Ctx, f: u32) {
     flags_clear(c, f);
     c.wb(f + 0x124, 0);
     c.wb(f + 0x1f0, 0);
@@ -700,6 +702,8 @@ pub fn over(c: &mut Ctx, f: u32) {
         let at = c.code_l(0x7_9b66 + 4 * n);
         c.set_a(6, wide(f));
         c.set_d(0, 4 * n);
+        // Some toss a coin for the pose with a bit of d2, of which they set only the lower half; the upper is 0 in the original.
+        c.set_d(2, 0);
         return c.call(at);
     }
     let go = match step {
@@ -739,14 +743,14 @@ fn to_block_low(c: &mut Ctx, f: u32) {
     c.wb(f + 0x280, 0);
     anim_first(c, f, 0x16);
 }
-fn to_attack(c: &mut Ctx, f: u32) {
+pub fn to_attack(c: &mut Ctx, f: u32) {
     begin(c, f, ATTACK, 0);
     c.wb(f + 0x280, 0);
     c.wb(f + 0x2be, 0);
     c.wb(f + 0x18b, 1);
     cancel_times(c, f);
 }
-fn to_fall(c: &mut Ctx, f: u32) {
+pub fn to_fall(c: &mut Ctx, f: u32) {
     begin(c, f, JUMP, 2);
     c.wb(f + 0x280, 0);
     launch(c, f, [0, 0, 0, 0x48], false);
@@ -896,9 +900,7 @@ fn hit(c: &mut Ctx, f: u32, health: u16) {
     c.wb(f + 0x1bf, low as u8);
     c.wb(f + 0x49, 0);
     mask_off(c, f);
-    c.set_a(6, wide(f));
-    c.set_d(0, 0);
-    c.call(0x7_8f4e);
+    hurt(c, f);
 }
 
 /// How to fall is in a table, by the kind of the last hit.
@@ -1010,34 +1012,35 @@ fn mask_off(c: &mut Ctx, f: u32) {
     c.wl(f + BOXES, boxes);
 }
 
-fn voice_hurt(c: &mut Ctx, f: u32) {
+pub fn voice_hurt(c: &mut Ctx, f: u32) {
     let n = if c.rb(f + OLD) != 0 { 0x10 } else { c.rb(f + CHARACTER) } as u32;
     let v = c.code_l(0x7_944a + 4 * n);
     sound_at(c, v);
 }
-fn voice_out(c: &mut Ctx, f: u32) {
+/// `back`: thrown over the shoulder, so it goes the other way.
+pub fn voice_out(c: &mut Ctx, f: u32, back: bool) {
     let n = c.rb(f + CHARACTER) as u32;
     let mut v = c.rl(0x7_9c98 + 4 * n);
     if c.rb(f + PLAYER2) != 0 { v = v.rotate_left(16) }
-    let side = if c.rb(f + 0x54) != 0 { 0x3_0020 } else { 0x4_2020 };
+    let side = if (c.rb(f + 0x54) != 0) != back { 0x3_0020 } else { 0x4_2020 };
     let d3 = c.d(3) & 0xffff_0000 | 0x120;
     sound_queue(c, [v, side, d3]);
 }
 
 /// How to fly: speeds (as `launch`) up to the first touch of the floor, the second and to rest, and the animation.
-type Flight = ([[u16; 4]; 3], u16);
+pub type Flight = ([[u16; 4]; 3], u16);
 const FLY_NORMAL: Flight = ([[0x300, 0, 0x700, 0x48], [0x280, 0, 0x300, 0x48], [0x100, 0x14, 0, 0]], 0x26);
 const FLY_FRONT: Flight = (FLY_NORMAL.0, 0x32);
 const FLY_BACK: Flight = ([[0xfd00, 0, 0x700, 0x48], [0xfd80, 0, 0x300, 0x48], [0xff00, 0xffec, 0, 0]], 0x34);
 const FLY_HIGH: Flight = ([[0x200, 0, 0x600, 0x58], [0x280, 0, 0x280, 0x48], [0x100, 0x14, 0, 0]], 0x36);
 
-fn fly_set(c: &mut Ctx, f: u32, (speeds, n): Flight) {
+pub fn fly_set(c: &mut Ctx, f: u32, (speeds, n): Flight) {
     for (i, v) in speeds.into_iter().enumerate() {
         for (a, v) in [(0, v[0]), (4, v[1]), (2, v[2]), (6, v[3])] { c.ww(f + 0x100 + 8 * i as u32 + a, v) }
     }
     c.ww(f + 0x128, n);
 }
-fn fly_launch(c: &mut Ctx, f: u32, touch: u32) {
+pub fn fly_launch(c: &mut Ctx, f: u32, touch: u32) {
     let at = f + 0x100 + 8 * touch;
     let v = [0, 4, 2, 6].map(|a| c.rw(at + a));
     for (a, v) in [SPEED_X, BRAKE_X, SPEED_Y, BRAKE_Y].into_iter().zip(v) { c.ww(f + a, v) }
@@ -1053,7 +1056,7 @@ fn fly_anim(c: &mut Ctx, f: u32, part: u8) {
 }
 
 /// Flies through the air, falls, bounces and slides to a rest: then 119 is 0 again.
-fn fly(c: &mut Ctx, f: u32) {
+pub fn fly(c: &mut Ctx, f: u32) {
     match c.rb(f + STEP2) {
         0 => {
             next(c, f + STEP2);
@@ -1090,9 +1093,7 @@ fn fly(c: &mut Ctx, f: u32) {
             move_faster(c, f);
             if at_wall(c, f) && c.rb(f + 0x118) == 0 {
                 voice_hurt(c, f);
-                c.wb(f + 0x145, 0xc);
-                c.ww(f + SPEED_X, 0);
-                if c.rw(f + SPEED_Y) & 0x8000 == 0 { c.ww(f + SPEED_Y, 0) }
+                at_the_wall(c, f);
             }
             if c.rw(f + SPEED_Y) & 0x8000 != 0 && land(c, f) {
                 next(c, f + STEP2);
@@ -1104,6 +1105,22 @@ fn fly(c: &mut Ctx, f: u32) {
             }
             anim_step(c, f);
         }
+        step => {
+            let i = c.rb(f + 0x1fe);
+            fly_bounce(c, f, step, i);
+        }
+    }
+}
+/// Stops at the wall for a moment.
+pub fn at_the_wall(c: &mut Ctx, f: u32) {
+    c.wb(f + 0x145, 0xc);
+    c.ww(f + SPEED_X, 0);
+    if c.rw(f + SPEED_Y) & 0x8000 == 0 { c.ww(f + SPEED_Y, 0) }
+}
+/// The rest of it, from the first touch of the floor on. `i`: the first of its pictures.
+pub fn fly_bounce(c: &mut Ctx, f: u32, step: u8, i: u8) {
+    let n = c.rw(f + 0x128);
+    match step {
         6 => {
             let t = c.rb(f + 0x1e).wrapping_sub(1);
             c.wb(f + 0x1e, t);
@@ -1111,7 +1128,7 @@ fn fly(c: &mut Ctx, f: u32) {
             next(c, f + STEP2);
             fly_launch(c, f, 1);
             c.wb(f + AIR, 1);
-            fly_anim(c, f, 2);
+            anim(c, f, n, i.wrapping_add(2));
         }
         8 => {
             move_faster(c, f);
@@ -1120,7 +1137,7 @@ fn fly(c: &mut Ctx, f: u32) {
             next(c, f + STEP2);
             fly_launch(c, f, 2);
             c.wb(f + AIR, 0);
-            fly_anim(c, f, 3);
+            anim(c, f, n, i.wrapping_add(3));
         }
         _ => {
             if !slide(c, f) || at_wall(c, f) {
@@ -1154,7 +1171,7 @@ pub fn knocked_out(c: &mut Ctx, f: u32) {
                 c.wb(f + 0x1e, 0x3c);
                 c.wb(f + 0x1fe, 0);
                 anim_first(c, f, 0x2e);
-                return voice_out(c, f);
+                return voice_out(c, f, false);
             }
             2 => {
                 let t = c.rb(f + 0x1e).wrapping_sub(1);
@@ -1189,7 +1206,7 @@ pub fn knocked_out(c: &mut Ctx, f: u32) {
         next(c, f + STEP);
         if kind != 0xe { announce(c, f) }
         c.wb(f + STEP2, 0);
-        voice_out(c, f);
+        voice_out(c, f, false);
         fly_set(c, f, flight);
         c.wb(f + 0x1fe, 0);
         if kind == 0xe { c.wb(f + 0x12e, 0) }

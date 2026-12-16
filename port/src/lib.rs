@@ -12,6 +12,7 @@ mod palette;
 mod camera;
 mod cpu;
 mod fighter;
+mod hurt;
 mod map;
 mod moves;
 mod pool;
@@ -26,6 +27,8 @@ pub struct Ctx<'a> {
     pub b: &'a mut Board,
     /// An original called from here did not return.
     pub lost: bool,
+    /// Rewrites also run in place of what originals call. If not, an original called from here is all original.
+    pub deep: bool,
 }
 
 #[allow(dead_code)]
@@ -97,7 +100,39 @@ impl Ctx<'_> {
         let sp = self.c.a[7];
         self.wl(sp, RETURN);
         self.c.pc = f;
-        self.lost |= !run_to(self.c, self.b, RETURN, sp.wrapping_add(4));
+        self.run_to(RETURN, sp.wrapping_add(4));
+    }
+
+    /// Runs the original until it is at `pc` with stack pointer `sp`; what it calls is run by the rewrites, where
+    /// there are any, if `deep`. No interrupts come.
+    fn run_to(&mut self, pc: u32, sp: u32) {
+        self.c.irq = 0;
+        for _ in 0..400_000 {
+            if self.c.pc == pc && self.c.a[7] == sp { return }
+            // A task switch leaves the function in a way that cannot be followed here.
+            if self.c.step(self.b).is_err() || self.c.stopped { break }
+            if self.deep {
+                self.enter();
+                if self.lost { return }
+            }
+        }
+        self.lost = true;
+    }
+
+    /// Runs the rewrite of the function the processor has just got to, if there is one, and so on. How many were run.
+    pub fn enter(&mut self) -> u64 {
+        let mut n = 0;
+        while !self.lost {
+            let Some(e) = find(self.c.pc) else { break };
+            // Before the game has set up a5, its functions are not called for the game.
+            if self.c.a[5] & 0xff_ffff != vars::G { break }
+            let sp = self.c.a[7];
+            (e.run)(self);
+            self.c.pc = self.rl(sp);
+            self.c.a[7] = sp.wrapping_add(4);
+            n += 1;
+        }
+        n
     }
 }
 
@@ -113,18 +148,6 @@ pub fn wide(a: u32) -> u32 {
 
 /// Where originals called from a rewrite return to; no code there.
 const RETURN: u32 = 0x3f_fff0;
-
-/// Runs the original until it is at `pc` with stack pointer `sp`. No interrupts come.
-/// False if it did not get there.
-pub fn run_to(c: &mut Cpu, b: &mut Board, pc: u32, sp: u32) -> bool {
-    c.irq = 0;
-    for _ in 0..400_000 {
-        if c.pc == pc && c.a[7] == sp { return true }
-        // A task switch leaves the function in a way that cannot be followed here.
-        if c.step(b).is_err() || c.stopped { return false }
-    }
-    false
-}
 
 /// What the original leaves in a register that its callers do not use: not compared.
 pub const D0: u32 = 1;
@@ -166,11 +189,20 @@ macro_rules! entries {
 use entries;
 
 pub fn all() -> impl Iterator<Item = &'static Entry> {
-    [hud::ENTRIES, input::ENTRIES, object::ENTRIES, palette::ENTRIES, sprite::ENTRIES, camera::ENTRIES, cpu::ENTRIES, fighter::ENTRIES, map::ENTRIES, moves::ENTRIES, pool::ENTRIES, sound::ENTRIES].into_iter().flatten()
+    [hud::ENTRIES, input::ENTRIES, object::ENTRIES, palette::ENTRIES, sprite::ENTRIES, camera::ENTRIES, cpu::ENTRIES, fighter::ENTRIES, hurt::ENTRIES, map::ENTRIES, moves::ENTRIES, pool::ENTRIES, sound::ENTRIES].into_iter().flatten()
 }
 
 /// The rewrite of the function at `at`.
 pub fn find(at: u32) -> Option<&'static Entry> {
-    static MAP: std::sync::OnceLock<std::collections::HashMap<u32, &'static Entry>> = std::sync::OnceLock::new();
-    MAP.get_or_init(|| all().map(|e| (e.at, e)).collect()).get(&at).copied()
+    static AT: std::sync::OnceLock<(Vec<u16>, Vec<&'static Entry>)> = std::sync::OnceLock::new();
+    let (at_word, entries) = AT.get_or_init(|| {
+        let entries: Vec<_> = all().collect();
+        let mut v = vec![0; 0x20_0000];
+        for (i, e) in entries.iter().enumerate() { v[e.at as usize / 2] = i as u16 + 1 }
+        (v, entries)
+    });
+    match at_word.get(at as usize / 2) {
+        Some(&i) if i > 0 => Some(entries[i as usize - 1]),
+        _ => None,
+    }
 }

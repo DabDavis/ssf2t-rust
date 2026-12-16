@@ -1,7 +1,7 @@
 //! The computer's fighter. It follows scripts made of commands (wait, walk, jump, attack, block...), which set wishes
 //! that the states below (the counterparts of those in moves.rs) carry out. 200 is the kind of script: 0 far away, 2 near,
 //! 4 an answer to an attack, 6 a reaction to what the opponent does; the last two come in between and go back to 218.
-use super::{fighter::*, input::random, moves::*, object::*, sound::sound_at, vars::{obj::*, *}, *};
+use super::{fighter::*, hurt::*, input::random, moves::*, object::*, sound::sound_at, vars::{obj::*, *}, *};
 
 const JUNK: u32 = D0 | D1 | D2 | D3 | D4 | D5 | D6 | D7 | A0 | A1 | A2 | A3 | A4 | A6;
 
@@ -157,9 +157,9 @@ fn act(c: &mut Ctx, f: u32) {
             c.code_l(0x7_c848 + 4 * n)
         }
         0xc => return,
-        0xe => 0x7_8f4e,
+        0xe => return hurt(c, f),
         0x10 | 0x12 => return over(c, f),
-        _ => 0x7_9c7a,
+        _ => return thrown(c, f),
     };
     c.set_a(6, wide(f));
     c.set_d(0, 0);
@@ -289,7 +289,7 @@ fn cpu_crouch_down(c: &mut Ctx, f: u32) {
     anim_first(c, f, 4);
 }
 
-fn cpu_jump(c: &mut Ctx, f: u32) {
+pub fn cpu_jump(c: &mut Ctx, f: u32) {
     match c.rb(f + STEP) {
         0 => {
             anim_step(c, f);
@@ -459,6 +459,14 @@ fn cpu_to_block(c: &mut Ctx, f: u32) {
     begin(c, f, 8, if low { 2 } else { 0 });
     anim_first(c, f, if low { 0x16 } else { 0x12 });
 }
+pub fn cpu_to_block_again(c: &mut Ctx, f: u32, low: bool) {
+    c.wb(f + AGAIN, 1);
+    face_each_other(c);
+    c.wb(f + DOING, 8);
+    c.wb(f + STEP, if low { 4 } else { 0 });
+    zero(c, f, [0x287, 0x288]);
+    cpu_reacts_after(c, f);
+}
 fn cpu_to_turn(c: &mut Ctx, f: u32) {
     let v = c.rb(f + FACE_RIGHT);
     c.wb(f + FLIP, v);
@@ -531,7 +539,7 @@ fn cpu_timers_save(c: &mut Ctx, f: u32) {
 }
 
 /// What the opponent does that calls for a reaction; number `i` of those, if it is to be seen and noticed.
-fn cpu_reacts_after(c: &mut Ctx, f: u32) -> bool {
+pub fn cpu_reacts_after(c: &mut Ctx, f: u32) -> bool {
     let i = c.rb(f + 0x16e);
     if c.rb(f + 0x170 + i as u32) == 0 || c.rb(f + 0x241 + i as u32) != 0 { return false }
     if !notices(c, f, i) { return false }
@@ -669,7 +677,7 @@ fn free_time(c: &mut Ctx, f: u32) {
 }
 
 /// What to do with the script when a move has ended: its first byte (20E for the far one, and so on) says.
-fn script_after_move(c: &mut Ctx, f: u32) {
+pub fn script_after_move(c: &mut Ctx, f: u32) {
     zero(c, f, [0x270, 0x271, 0x272, ATTACK, JUMP, 0x22b, BLOCK, 0x255, 0x161]);
     idle(c, f);
     let kind = c.rb(f + SCRIPT);
